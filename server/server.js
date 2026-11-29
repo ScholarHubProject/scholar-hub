@@ -4743,6 +4743,96 @@ const deleteUser = async (req, res) => {
   }
 };
 
+const bulkDeleteUsers = async (req, res) => {
+  const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+  const ids = [
+    ...new Set(
+      rawIds
+        .map((value) => Number.parseInt(value, 10))
+        .filter((value) => Number.isInteger(value) && value > 0)
+    ),
+  ];
+
+  if (ids.length === 0) {
+    return res.status(400).json({ message: "Select at least one account to delete." });
+  }
+
+  if (ids.length > 100) {
+    return res.status(400).json({ message: "You can delete at most 100 accounts at a time." });
+  }
+
+  if (ids.includes(Number(req.user?.id))) {
+    return res.status(409).json({ message: "You cannot delete your own account." });
+  }
+
+  try {
+    const placeholders = ids.map(() => "?").join(", ");
+    const targets = await runQuery(
+      `SELECT ${USER_LIST_COLUMNS} FROM users u WHERE id IN (${placeholders})`,
+      ids
+    );
+
+    if (targets.length === 0) {
+      return res.status(404).json({ message: "None of the selected accounts were found." });
+    }
+
+    const activeAdminsSelected = targets.filter(
+      (target) => target.role === "Admin" && target.is_active !== false
+    ).length;
+
+    if (activeAdminsSelected > 0) {
+      const activeAdminCount = await countActiveAdmins();
+
+      if (activeAdminCount - activeAdminsSelected < 1) {
+        return res.status(409).json({
+          message:
+            "At least one active admin account must remain. Uncheck an active admin before deleting.",
+        });
+      }
+    }
+
+    const deleteIds = targets.map((target) => target.id);
+    const deletePlaceholders = deleteIds.map(() => "?").join(", ");
+
+    await runQuery(
+      `UPDATE applications SET user_id = NULL WHERE user_id IN (${deletePlaceholders})`,
+      deleteIds
+    );
+    await runQuery(`DELETE FROM users WHERE id IN (${deletePlaceholders})`, deleteIds);
+
+    for (const target of targets) {
+      if (target.avatar_path) {
+        storage.removeObject(target.avatar_path);
+      }
+    }
+
+    recordAudit(req, {
+      action: "user.delete",
+      entityType: "user",
+      entityId: deleteIds.length === 1 ? deleteIds[0] : null,
+      summary:
+        targets.length === 1
+          ? `Deleted ${targets[0].email} (${targets[0].role})`
+          : `Deleted ${targets.length} accounts`,
+      metadata: {
+        deletedIds: deleteIds,
+        emails: targets.map((target) => target.email),
+      },
+    });
+
+    return res.json({
+      message:
+        targets.length === 1
+          ? `${targets[0].fullname} (${targets[0].email}) was permanently deleted.`
+          : `${targets.length} accounts were permanently deleted.`,
+      deletedIds: deleteIds,
+    });
+  } catch (err) {
+    console.log("User Bulk Delete Error:", err);
+    return res.status(500).json({ message: "Failed to delete the selected accounts." });
+  }
+};
+
 // Sends the account's owner a link. The coordinator never sees a password and
 // never sees the token: it goes to the address on the account, so a
 // coordinator cannot point a colleague's reset at their own inbox.
@@ -4981,6 +5071,7 @@ api.get("/admin/recent-activity", requireRole("Admin"), getAdminRecentActivity);
 // registered before "/users/:id" or "profile" would be read as an id.
 api.get("/users", requireRole("Admin"), getUsers);
 api.post("/users", requireRole("Admin"), createUser);
+api.post("/users/bulk-delete", requireRole("Admin"), bulkDeleteUsers);
 api.put("/users/:id", requireRole("Admin"), updateUser);
 api.delete("/users/:id", requireRole("Admin"), deleteUser);
 api.post("/users/:id/password-link", requireRole("Admin"), sendUserPasswordLink);

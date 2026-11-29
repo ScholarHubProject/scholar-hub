@@ -58,6 +58,8 @@ const ManageUsers = () => {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
   const [creating, setCreating] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [formData, setFormData] = useState(EMPTY_FORM);
@@ -77,7 +79,14 @@ const ManageUsers = () => {
         },
       });
 
-      setAccounts(Array.isArray(response.data?.users) ? response.data.users : []);
+      const nextUsers = Array.isArray(response.data?.users) ? response.data.users : [];
+      setAccounts(nextUsers);
+      const visibleSelectable = new Set(
+        nextUsers
+          .filter((row) => Number(row.id) !== Number(currentUser?.id))
+          .map((row) => row.id)
+      );
+      setSelectedIds((current) => current.filter((id) => visibleSelectable.has(id)));
       setTotals({
         total: response.data?.total || 0,
         totalPages: response.data?.totalPages || 1,
@@ -194,6 +203,7 @@ const ManageUsers = () => {
     try {
       const response = await api.delete(`/users/${account.id}`);
       setAccounts((current) => current.filter((row) => row.id !== account.id));
+      setSelectedIds((current) => current.filter((id) => id !== account.id));
       showNotice(
         "success",
         response.data?.message || `${account.fullname} was permanently deleted.`
@@ -206,6 +216,77 @@ const ManageUsers = () => {
       );
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const selectableAccounts = accounts.filter(
+    (account) => Number(account.id) !== Number(currentUser?.id)
+  );
+  const allSelected =
+    selectableAccounts.length > 0 &&
+    selectableAccounts.every((account) => selectedIds.includes(account.id));
+
+  const toggleSelect = (accountId) => {
+    setSelectedIds((current) =>
+      current.includes(accountId)
+        ? current.filter((id) => id !== accountId)
+        : [...current, accountId]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(selectableAccounts.map((account) => account.id));
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+
+    const selectedAccounts = selectableAccounts.filter((account) =>
+      selectedIds.includes(account.id)
+    );
+    const totalApps = selectedAccounts.reduce(
+      (sum, account) => sum + Number(account.applicationCount || 0),
+      0
+    );
+    const appWarning =
+      totalApps > 0
+        ? ` ${totalApps} existing application record(s) will remain in history without linked accounts.`
+        : "";
+
+    if (
+      !window.confirm(
+        `Permanently delete ${selectedIds.length} selected account${
+          selectedIds.length === 1 ? "" : "s"
+        }? This cannot be undone.${appWarning}`
+      )
+    ) {
+      return;
+    }
+
+    setBulkBusy(true);
+    setNotice(null);
+
+    try {
+      const response = await api.post("/users/bulk-delete", { ids: selectedIds });
+      const deletedSet = new Set(response.data?.deletedIds || selectedIds);
+      setAccounts((current) => current.filter((row) => !deletedSet.has(row.id)));
+      setSelectedIds([]);
+      showNotice(
+        "success",
+        response.data?.message || `${deletedSet.size} accounts were permanently deleted.`
+      );
+      loadAccounts();
+    } catch (error) {
+      showNotice(
+        "error",
+        error.response?.data?.message || "The selected accounts could not be deleted."
+      );
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -368,28 +449,84 @@ const ManageUsers = () => {
             <p style={mutedTextStyle}>No accounts match those filters.</p>
           </div>
         ) : (
-          <div style={tableWrapStyle}>
-            <table style={tableStyle}>
-              <thead>
-                <tr>
-                  <th style={thStyle}>Name</th>
-                  <th style={thStyle}>Email</th>
-                  <th style={thStyle}>Role</th>
-                  <th style={thStyle}>State</th>
-                  <th style={thStyle}>Applications</th>
-                  <th style={thStyle}>Joined</th>
-                  <th style={thStyle}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.map((account) => {
-                  const state = describeAccountState(account);
-                  const isSelf = Number(account.id) === Number(currentUser?.id);
-                  const busy = busyId === account.id;
+          <>
+            {selectedIds.length > 0 && (
+              <section style={bulkBarStyle} aria-label="Selected account actions">
+                <strong style={{ color: colors.primaryDark }}>
+                  {selectedIds.length} account{selectedIds.length === 1 ? "" : "s"} selected
+                </strong>
+                <div style={rowActionsStyle}>
+                  <button
+                    type="button"
+                    style={buttonDangerStyle}
+                    disabled={bulkBusy}
+                    onClick={handleBulkDelete}
+                  >
+                    {bulkBusy
+                      ? "Deleting..."
+                      : `Delete selected (${selectedIds.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    style={buttonSecondaryStyle}
+                    disabled={bulkBusy}
+                    onClick={() => setSelectedIds([])}
+                  >
+                    Clear selection
+                  </button>
+                </div>
+              </section>
+            )}
 
-                  return (
-                    <tr key={account.id}>
-                      <td style={tdStyle}>
+            <div style={tableWrapStyle}>
+              <table style={tableStyle}>
+                <thead>
+                  <tr>
+                    <th style={{ ...thStyle, width: "44px", textAlign: "center" }}>
+                      <input
+                        type="checkbox"
+                        style={checkboxStyle}
+                        checked={allSelected}
+                        disabled={selectableAccounts.length === 0 || bulkBusy}
+                        onChange={toggleSelectAll}
+                        aria-label="Select all accounts on this page"
+                        title="Select all on this page"
+                      />
+                    </th>
+                    <th style={thStyle}>Name</th>
+                    <th style={thStyle}>Email</th>
+                    <th style={thStyle}>Role</th>
+                    <th style={thStyle}>State</th>
+                    <th style={thStyle}>Applications</th>
+                    <th style={thStyle}>Joined</th>
+                    <th style={thStyle}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {accounts.map((account) => {
+                    const state = describeAccountState(account);
+                    const isSelf = Number(account.id) === Number(currentUser?.id);
+                    const isSelected = selectedIds.includes(account.id);
+                    const busy = busyId === account.id || bulkBusy;
+
+                    return (
+                      <tr
+                        key={account.id}
+                        style={isSelected ? selectedRowStyle : undefined}
+                      >
+                        <td style={{ ...tdStyle, textAlign: "center" }}>
+                          {!isSelf && (
+                            <input
+                              type="checkbox"
+                              style={checkboxStyle}
+                              checked={isSelected}
+                              disabled={busy}
+                              onChange={() => toggleSelect(account.id)}
+                              aria-label={`Select ${account.fullname}`}
+                            />
+                          )}
+                        </td>
+                        <td style={tdStyle}>
                         {account.fullname}
                         {isSelf && <span style={selfTagStyle}>you</span>}
                         {account.schoolIdNumber && (
@@ -503,9 +640,10 @@ const ManageUsers = () => {
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
         {!loading && totals.totalPages > 1 && (
@@ -590,6 +728,28 @@ const rowActionsStyle = {
   display: "flex",
   gap: "8px",
   flexWrap: "wrap",
+};
+
+const bulkBarStyle = {
+  ...cardStyle,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "12px",
+  flexWrap: "wrap",
+  marginBottom: "14px",
+  padding: "14px 18px",
+};
+
+const checkboxStyle = {
+  width: "16px",
+  height: "16px",
+  cursor: "pointer",
+  accentColor: colors.primary,
+};
+
+const selectedRowStyle = {
+  background: colors.primarySoft,
 };
 
 const subtleStyle = {
