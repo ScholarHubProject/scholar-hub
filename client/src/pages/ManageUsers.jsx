@@ -548,7 +548,7 @@ const ManageUsers = () => {
                       <td style={tdStyle}>{account.applicationCount ?? 0}</td>
                       <td style={tdStyle}>{formatDate(account.createdAt)}</td>
                       <td style={tdStyle}>
-                        <div style={rowActionsStyle}>
+                        <div style={tableRowActionsStyle}>
                           {/* Both of these are refused by the server for your
                               own account and for the last active admin. They
                               are hidden here too so the refusal is not the
@@ -556,7 +556,7 @@ const ManageUsers = () => {
                           {!isSelf && (
                             <button
                               type="button"
-                              style={buttonSecondaryStyle}
+                              style={tableSecondaryButtonStyle}
                               disabled={busy}
                               onClick={() =>
                                 applyChange(
@@ -576,7 +576,7 @@ const ManageUsers = () => {
                           {account.isActive && (
                             <button
                               type="button"
-                              style={buttonSecondaryStyle}
+                              style={tableSecondaryButtonStyle}
                               disabled={busy}
                               onClick={() => handlePasswordLink(account)}
                             >
@@ -588,7 +588,7 @@ const ManageUsers = () => {
                             (account.isActive ? (
                               <button
                                 type="button"
-                                style={buttonDangerStyle}
+                                style={tableDangerButtonStyle}
                                 disabled={busy}
                                 onClick={() => {
                                   if (
@@ -611,7 +611,7 @@ const ManageUsers = () => {
                             ) : (
                               <button
                                 type="button"
-                                style={buttonPrimaryStyle}
+                                style={tablePrimaryButtonStyle}
                                 disabled={busy}
                                 onClick={() =>
                                   applyChange(
@@ -628,7 +628,7 @@ const ManageUsers = () => {
                           {!isSelf && (
                             <button
                               type="button"
-                              style={buttonDangerStyle}
+                              style={tableDangerButtonStyle}
                               disabled={busy}
                               onClick={() => handleDelete(account)}
                             >
@@ -728,6 +728,37 @@ const rowActionsStyle = {
   display: "flex",
   gap: "8px",
   flexWrap: "wrap",
+  alignItems: "center",
+};
+
+const tableRowActionsStyle = {
+  display: "grid",
+  gridTemplateColumns: "repeat(2, minmax(146px, 1fr))",
+  gap: "8px",
+  width: "100%",
+  maxWidth: "312px",
+};
+
+const tableActionButtonBase = {
+  width: "100%",
+  minHeight: "36px",
+  padding: "8px 12px",
+  fontSize: "12.5px",
+};
+
+const tablePrimaryButtonStyle = {
+  ...buttonPrimaryStyle,
+  ...tableActionButtonBase,
+};
+
+const tableSecondaryButtonStyle = {
+  ...buttonSecondaryStyle,
+  ...tableActionButtonBase,
+};
+
+const tableDangerButtonStyle = {
+  ...buttonDangerStyle,
+  ...tableActionButtonBase,
 };
 
 const bulkBarStyle = {

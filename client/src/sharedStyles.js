@@ -180,46 +180,51 @@ export const inputStyle = {
   // a box-shadow; an inline style cannot express a pseudo-class.
 };
 
-// Buttons are capsules, the iOS shape. The primary is a tinted gradient
-// with a light edge along the top; the secondary is a piece of the same
-// glass the cards are cut from, so it never fights the panel it sits on.
-export const buttonPrimaryStyle = {
-  background:
-    "linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 55%), linear-gradient(135deg, var(--sh-primary), var(--sh-primary-deep))",
-  color: "#ffffff",
-  padding: "12px 20px",
-  border: "1px solid rgba(255, 255, 255, 0.28)",
-  borderRadius: "999px",
-  fontSize: "14px",
-  fontWeight: 700,
-  letterSpacing: "0.01em",
-  boxShadow: "var(--sh-shadow-accent)",
-  cursor: "pointer",
-};
-
-export const buttonSecondaryStyle = {
-  background: "var(--sh-glass-bg-strong)",
-  color: colors.primaryDark,
-  padding: "12px 20px",
-  border: `1px solid ${colors.glassBorder}`,
-  borderRadius: "999px",
-  fontSize: "14px",
-  fontWeight: 700,
-  boxShadow: "var(--sh-shadow-sm)",
-  backdropFilter: "var(--sh-glass-filter)",
-  WebkitBackdropFilter: "var(--sh-glass-filter)",
-  cursor: "pointer",
-};
-
-export const buttonDangerStyle = {
-  background:
-    "linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 55%), var(--sh-danger)",
-  color: "#ffffff",
-  padding: "9px 16px",
-  border: "1px solid rgba(255, 255, 255, 0.26)",
+// Buttons are capsules, the iOS shape. Primary, secondary and danger share one
+// base geometry so buttons sitting side by side always match in height and type
+// metrics.
+const buttonBaseStyle = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "6px",
+  minHeight: "40px",
+  padding: "10px 18px",
   borderRadius: "999px",
   fontSize: "13.5px",
   fontWeight: 700,
+  lineHeight: 1.2,
+  letterSpacing: "0.01em",
+  whiteSpace: "nowrap",
+  cursor: "pointer",
+  boxSizing: "border-box",
+};
+
+export const buttonPrimaryStyle = {
+  ...buttonBaseStyle,
+  background:
+    "linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 55%), linear-gradient(135deg, var(--sh-primary), var(--sh-primary-deep))",
+  color: "#ffffff",
+  border: "1px solid rgba(255, 255, 255, 0.28)",
+  boxShadow: "var(--sh-shadow-accent)",
+};
+
+export const buttonSecondaryStyle = {
+  ...buttonBaseStyle,
+  background: "var(--sh-glass-bg-strong)",
+  color: colors.primaryDark,
+  border: `1px solid ${colors.glassBorder}`,
+  boxShadow: "var(--sh-shadow-sm)",
+  backdropFilter: "var(--sh-glass-filter)",
+  WebkitBackdropFilter: "var(--sh-glass-filter)",
+};
+
+export const buttonDangerStyle = {
+  ...buttonBaseStyle,
+  background:
+    "linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 55%), var(--sh-danger)",
+  color: "#ffffff",
+  border: "1px solid rgba(255, 255, 255, 0.26)",
   boxShadow: "0 8px 20px rgba(220, 38, 38, 0.24)",
 };
 
