@@ -478,11 +478,20 @@ const ManageUsers = () => {
               </section>
             )}
 
-            <div style={tableWrapStyle}>
-              <table style={tableStyle}>
+            <div style={usersTableWrapStyle}>
+              <table style={usersTableStyle}>
+                <colgroup>
+                  <col style={{ width: "38px" }} />
+                  <col />
+                  <col style={{ width: "86px" }} />
+                  <col style={{ width: "142px" }} />
+                  <col style={{ width: "56px" }} />
+                  <col style={{ width: "98px" }} />
+                  <col style={{ width: "316px" }} />
+                </colgroup>
                 <thead>
                   <tr>
-                    <th style={{ ...thStyle, width: "44px", textAlign: "center" }}>
+                    <th style={{ ...usersThStyle, textAlign: "center", padding: "12px 6px" }}>
                       <input
                         type="checkbox"
                         style={checkboxStyle}
@@ -493,12 +502,12 @@ const ManageUsers = () => {
                         title="Select all on this page"
                       />
                     </th>
-                    <th style={thStyle}>Account</th>
-                    <th style={thStyle}>Role</th>
-                    <th style={thStyle}>State</th>
-                    <th style={{ ...thStyle, textAlign: "center" }}>Apps</th>
-                    <th style={thStyle}>Joined</th>
-                    <th style={{ ...thStyle, textAlign: "right" }}>Actions</th>
+                    <th style={usersThStyle}>Account</th>
+                    <th style={usersThStyle}>Role</th>
+                    <th style={usersThStyle}>State</th>
+                    <th style={{ ...usersThStyle, textAlign: "center" }}>Apps</th>
+                    <th style={usersThStyle}>Joined</th>
+                    <th style={{ ...usersThStyle, textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -513,7 +522,7 @@ const ManageUsers = () => {
                         key={account.id}
                         style={isSelected ? selectedRowStyle : undefined}
                       >
-                        <td style={{ ...cellStyle, textAlign: "center" }}>
+                        <td style={{ ...cellStyle, textAlign: "center", padding: "12px 6px" }}>
                           {!isSelf && (
                             <input
                               type="checkbox"
@@ -525,12 +534,19 @@ const ManageUsers = () => {
                             />
                           )}
                         </td>
-                        <td style={cellStyle}>
+                        <td style={{ ...cellStyle, overflow: "hidden" }}>
                           <div style={accountNameStyle}>
-                            <span>{account.fullname}</span>
+                            <span style={ellipsisStyle} title={account.fullname}>
+                              {account.fullname}
+                            </span>
                             {isSelf && <span style={selfTagStyle}>you</span>}
                           </div>
-                          <span style={subtleStyle}>
+                          <span
+                            style={{ ...subtleStyle, ...ellipsisStyle }}
+                            title={`${account.email}${
+                              account.schoolIdNumber ? ` · ${account.schoolIdNumber}` : ""
+                            }`}
+                          >
                             {account.email}
                             {account.schoolIdNumber ? ` · ${account.schoolIdNumber}` : ""}
                           </span>
@@ -737,16 +753,42 @@ const rowActionsStyle = {
   alignItems: "center",
 };
 
+const usersTableWrapStyle = {
+  ...tableWrapStyle,
+  overflowX: "hidden",
+  padding: "clamp(14px, 2.5vw, 20px)",
+};
+
+const usersTableStyle = {
+  ...tableStyle,
+  width: "100%",
+  minWidth: 0,
+  tableLayout: "fixed",
+};
+
+const usersThStyle = {
+  ...thStyle,
+  padding: "11px 8px",
+};
+
 const cellStyle = {
   ...tdStyle,
+  padding: "12px 8px",
   verticalAlign: "middle",
+};
+
+const ellipsisStyle = {
+  display: "block",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
 };
 
 const accountNameStyle = {
   display: "flex",
   alignItems: "center",
-  flexWrap: "wrap",
   gap: "6px",
+  minWidth: 0,
   fontWeight: 600,
   color: colors.text,
 };
@@ -756,17 +798,18 @@ const tableRowActionsStyle = {
   alignItems: "center",
   justifyContent: "flex-end",
   gap: "6px",
-  flexWrap: "nowrap",
+  flexWrap: "wrap",
+  maxWidth: "100%",
 };
 
 const tableActionButtonBase = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  height: "32px",
-  padding: "0 12px",
+  height: "30px",
+  padding: "0 10px",
   borderRadius: "999px",
-  fontSize: "12.5px",
+  fontSize: "12px",
   fontWeight: 600,
   lineHeight: 1,
   whiteSpace: "nowrap",
