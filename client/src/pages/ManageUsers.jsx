@@ -484,8 +484,8 @@ const ManageUsers = () => {
                   <col style={{ width: "38px" }} />
                   <col />
                   <col style={{ width: "86px" }} />
-                  <col style={{ width: "142px" }} />
-                  <col style={{ width: "56px" }} />
+                  <col style={{ width: "160px" }} />
+                  <col style={{ width: "54px" }} />
                   <col style={{ width: "98px" }} />
                   <col style={{ width: "316px" }} />
                 </colgroup>

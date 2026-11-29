@@ -233,6 +233,7 @@ export const statusPillStyle = {
   alignItems: "center",
   gap: "6px",
   width: "fit-content",
+  whiteSpace: "nowrap",
   background: colors.primarySoft,
   color: colors.primaryDark,
   border: `1px solid rgba(var(--sh-primary-rgb), 0.28)`,
