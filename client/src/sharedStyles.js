@@ -172,7 +172,7 @@ export const inputStyle = {
   padding: "12px 14px",
   borderRadius: "var(--sh-radius-sm)",
   border: `1px solid ${colors.border}`,
-  background: colors.field,
+  backgroundColor: colors.field,
   color: colors.text,
   fontSize: "14.5px",
   boxShadow: "inset 0 1px 2px rgba(0, 0, 0, 0.04)",
