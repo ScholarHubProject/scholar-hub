@@ -493,13 +493,12 @@ const ManageUsers = () => {
                         title="Select all on this page"
                       />
                     </th>
-                    <th style={thStyle}>Name</th>
-                    <th style={thStyle}>Email</th>
+                    <th style={thStyle}>Account</th>
                     <th style={thStyle}>Role</th>
                     <th style={thStyle}>State</th>
-                    <th style={thStyle}>Applications</th>
+                    <th style={{ ...thStyle, textAlign: "center" }}>Apps</th>
                     <th style={thStyle}>Joined</th>
-                    <th style={thStyle}>Actions</th>
+                    <th style={{ ...thStyle, textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -514,7 +513,7 @@ const ManageUsers = () => {
                         key={account.id}
                         style={isSelected ? selectedRowStyle : undefined}
                       >
-                        <td style={{ ...tdStyle, textAlign: "center" }}>
+                        <td style={{ ...cellStyle, textAlign: "center" }}>
                           {!isSelf && (
                             <input
                               type="checkbox"
@@ -526,120 +525,127 @@ const ManageUsers = () => {
                             />
                           )}
                         </td>
-                        <td style={tdStyle}>
-                        {account.fullname}
-                        {isSelf && <span style={selfTagStyle}>you</span>}
-                        {account.schoolIdNumber && (
-                          <span style={subtleStyle}>{account.schoolIdNumber}</span>
-                        )}
-                      </td>
-                      <td style={tdStyle}>{account.email}</td>
-                      <td style={tdStyle}>
-                        <span style={statusPillStyle}>{account.role}</span>
-                      </td>
-                      <td style={tdStyle}>
-                        <span style={statePillStyle(state.tone)}>{state.label}</span>
-                        {!account.isActive && account.deactivatedAt && (
+                        <td style={cellStyle}>
+                          <div style={accountNameStyle}>
+                            <span>{account.fullname}</span>
+                            {isSelf && <span style={selfTagStyle}>you</span>}
+                          </div>
                           <span style={subtleStyle}>
-                            since {formatDate(account.deactivatedAt)}
+                            {account.email}
+                            {account.schoolIdNumber ? ` · ${account.schoolIdNumber}` : ""}
                           </span>
-                        )}
-                      </td>
-                      <td style={tdStyle}>{account.applicationCount ?? 0}</td>
-                      <td style={tdStyle}>{formatDate(account.createdAt)}</td>
-                      <td style={tdStyle}>
-                        <div style={tableRowActionsStyle}>
-                          {/* Both of these are refused by the server for your
-                              own account and for the last active admin. They
-                              are hidden here too so the refusal is not the
-                              first time anyone hears about the rule. */}
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              style={tableSecondaryButtonStyle}
-                              disabled={busy}
-                              onClick={() =>
-                                applyChange(
-                                  account,
-                                  { role: account.role === "Admin" ? "Student" : "Admin" },
-                                  (updated) =>
-                                    `${updated.fullname} is now ${
-                                      updated.role === "Admin" ? "an admin" : "a student"
-                                    }.`
-                                )
-                              }
-                            >
-                              {account.role === "Admin" ? "Make student" : "Make admin"}
-                            </button>
+                        </td>
+                        <td style={cellStyle}>
+                          <span style={statusPillStyle}>{account.role}</span>
+                        </td>
+                        <td style={cellStyle}>
+                          <span style={statePillStyle(state.tone)}>{state.label}</span>
+                          {!account.isActive && account.deactivatedAt && (
+                            <span style={subtleStyle}>
+                              since {formatDate(account.deactivatedAt)}
+                            </span>
                           )}
-
-                          {account.isActive && (
-                            <button
-                              type="button"
-                              style={tableSecondaryButtonStyle}
-                              disabled={busy}
-                              onClick={() => handlePasswordLink(account)}
-                            >
-                              Send password link
-                            </button>
-                          )}
-
-                          {!isSelf &&
-                            (account.isActive ? (
+                        </td>
+                        <td style={{ ...cellStyle, textAlign: "center", fontWeight: 600 }}>
+                          {account.applicationCount ?? 0}
+                        </td>
+                        <td style={{ ...cellStyle, whiteSpace: "nowrap" }}>
+                          {formatDate(account.createdAt)}
+                        </td>
+                        <td style={{ ...cellStyle, textAlign: "right" }}>
+                          <div style={tableRowActionsStyle}>
+                            {/* Both of these are refused by the server for your
+                                own account and for the last active admin. They
+                                are hidden here too so the refusal is not the
+                                first time anyone hears about the rule. */}
+                            {!isSelf && (
                               <button
                                 type="button"
-                                style={tableDangerButtonStyle}
-                                disabled={busy}
-                                onClick={() => {
-                                  if (
-                                    !window.confirm(
-                                      `Deactivate ${account.fullname}? They will not be able to sign in. Their applications and award history stay exactly as they are.`
-                                    )
-                                  ) {
-                                    return;
-                                  }
-
-                                  applyChange(
-                                    account,
-                                    { isActive: false },
-                                    (updated) => `${updated.fullname} can no longer sign in.`
-                                  );
-                                }}
-                              >
-                                Deactivate
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                style={tablePrimaryButtonStyle}
+                                style={tableSecondaryButtonStyle}
                                 disabled={busy}
                                 onClick={() =>
                                   applyChange(
                                     account,
-                                    { isActive: true },
-                                    (updated) => `${updated.fullname} can sign in again.`
+                                    { role: account.role === "Admin" ? "Student" : "Admin" },
+                                    (updated) =>
+                                      `${updated.fullname} is now ${
+                                        updated.role === "Admin" ? "an admin" : "a student"
+                                      }.`
                                   )
                                 }
                               >
-                                Reactivate
+                                {account.role === "Admin" ? "Make student" : "Make admin"}
                               </button>
-                            ))}
+                            )}
 
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              style={tableDangerButtonStyle}
-                              disabled={busy}
-                              onClick={() => handleDelete(account)}
-                            >
-                              Delete
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                            {account.isActive && (
+                              <button
+                                type="button"
+                                style={tableSecondaryButtonStyle}
+                                disabled={busy}
+                                title="Send password reset link"
+                                onClick={() => handlePasswordLink(account)}
+                              >
+                                Reset link
+                              </button>
+                            )}
+
+                            {!isSelf &&
+                              (account.isActive ? (
+                                <button
+                                  type="button"
+                                  style={tableWarningButtonStyle}
+                                  disabled={busy}
+                                  onClick={() => {
+                                    if (
+                                      !window.confirm(
+                                        `Deactivate ${account.fullname}? They will not be able to sign in. Their applications and award history stay exactly as they are.`
+                                      )
+                                    ) {
+                                      return;
+                                    }
+
+                                    applyChange(
+                                      account,
+                                      { isActive: false },
+                                      (updated) => `${updated.fullname} can no longer sign in.`
+                                    );
+                                  }}
+                                >
+                                  Deactivate
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  style={tablePrimaryButtonStyle}
+                                  disabled={busy}
+                                  onClick={() =>
+                                    applyChange(
+                                      account,
+                                      { isActive: true },
+                                      (updated) => `${updated.fullname} can sign in again.`
+                                    )
+                                  }
+                                >
+                                  Reactivate
+                                </button>
+                              ))}
+
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                style={tableDangerButtonStyle}
+                                disabled={busy}
+                                onClick={() => handleDelete(account)}
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -731,34 +737,69 @@ const rowActionsStyle = {
   alignItems: "center",
 };
 
+const cellStyle = {
+  ...tdStyle,
+  verticalAlign: "middle",
+};
+
+const accountNameStyle = {
+  display: "flex",
+  alignItems: "center",
+  flexWrap: "wrap",
+  gap: "6px",
+  fontWeight: 600,
+  color: colors.text,
+};
+
 const tableRowActionsStyle = {
-  display: "grid",
-  gridTemplateColumns: "repeat(2, minmax(146px, 1fr))",
-  gap: "8px",
-  width: "100%",
-  maxWidth: "312px",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "flex-end",
+  gap: "6px",
+  flexWrap: "nowrap",
 };
 
 const tableActionButtonBase = {
-  width: "100%",
-  minHeight: "36px",
-  padding: "8px 12px",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  height: "32px",
+  padding: "0 12px",
+  borderRadius: "999px",
   fontSize: "12.5px",
+  fontWeight: 600,
+  lineHeight: 1,
+  whiteSpace: "nowrap",
+  cursor: "pointer",
+  boxSizing: "border-box",
 };
 
 const tablePrimaryButtonStyle = {
-  ...buttonPrimaryStyle,
   ...tableActionButtonBase,
+  background: colors.primarySoft,
+  color: colors.primaryDark,
+  border: `1px solid rgba(var(--sh-primary-rgb), 0.3)`,
 };
 
 const tableSecondaryButtonStyle = {
-  ...buttonSecondaryStyle,
   ...tableActionButtonBase,
+  background: "var(--sh-glass-bg-strong)",
+  color: colors.text,
+  border: `1px solid ${colors.border}`,
+};
+
+const tableWarningButtonStyle = {
+  ...tableActionButtonBase,
+  background: "var(--viz-warning-wash)",
+  color: "var(--viz-warning-ink)",
+  border: "1px solid var(--viz-warning-line)",
 };
 
 const tableDangerButtonStyle = {
-  ...buttonDangerStyle,
   ...tableActionButtonBase,
+  background: "var(--viz-critical-wash)",
+  color: "var(--viz-critical-ink)",
+  border: "1px solid var(--viz-critical-line)",
 };
 
 const bulkBarStyle = {
