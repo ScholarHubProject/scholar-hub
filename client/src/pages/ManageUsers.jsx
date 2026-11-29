@@ -87,11 +87,15 @@ const ManageUsers = () => {
           .map((row) => row.id)
       );
       setSelectedIds((current) => current.filter((id) => visibleSelectable.has(id)));
+      const nextTotalPages = response.data?.totalPages || 1;
       setTotals({
         total: response.data?.total || 0,
-        totalPages: response.data?.totalPages || 1,
+        totalPages: nextTotalPages,
         activeAdmins: response.data?.activeAdmins || 0,
       });
+      if (page > nextTotalPages) {
+        setPage(Math.max(1, nextTotalPages));
+      }
     } catch (error) {
       console.log("Account list error:", error);
       showNotice("error", error.response?.data?.message || "Failed to load accounts.");

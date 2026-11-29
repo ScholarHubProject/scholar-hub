@@ -208,10 +208,18 @@ const buildAdminAnalytics = (rows, scholarshipCount) => {
   });
   const byTerm = sortTerms([...termCounts.values()]);
 
-  // Twelve months ending this month, with the empty months kept in so
-  // the line reads as a gap rather than closing over a quiet period.
+  // Twelve months ending at the latest recorded application in the current
+  // slice (or this month when empty), with empty months kept in so the line
+  // reads as a real gap rather than closing over a quiet period. Anchoring on
+  // the slice's latest date also keeps historical academic-year filters from
+  // rendering twelve flat zeros.
   const trendMonths = [];
-  const cursor = new Date();
+  const latestCreatedMs = rows.reduce((max, row) => {
+    if (!row.created_at) return max;
+    const ms = new Date(row.created_at).getTime();
+    return Number.isFinite(ms) && ms > max ? ms : max;
+  }, 0);
+  const cursor = latestCreatedMs > 0 ? new Date(latestCreatedMs) : new Date();
   cursor.setDate(1);
   cursor.setHours(0, 0, 0, 0);
   cursor.setMonth(cursor.getMonth() - (TREND_MONTHS - 1));

@@ -30,6 +30,29 @@ const Home = () => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const modalLocked = profileModalOpen || settingsOpen || profileOpen;
+
+  useEffect(() => {
+    if (!modalLocked) return undefined;
+
+    const scrollbarGap = window.innerWidth - document.documentElement.clientWidth;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevBodyPaddingRight = document.body.style.paddingRight;
+
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    if (scrollbarGap > 0) {
+      document.body.style.paddingRight = `${scrollbarGap}px`;
+    }
+
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.paddingRight = prevBodyPaddingRight;
+    };
+  }, [modalLocked]);
   const [profileHover, setProfileHover] = useState(false);
   const [hoveredItem, setHoveredItem] = useState(null);
   const [settings, updateSettings] = useSettings();
@@ -886,6 +909,7 @@ const accountOverlayStyle = {
   alignItems: "center",
   justifyContent: "center",
   padding: "clamp(12px, 4vw, 22px)",
+  overscrollBehavior: "contain",
   zIndex: 1200,
 };
 
@@ -893,6 +917,7 @@ const accountModalStyle = {
   width: "min(640px, 100%)",
   maxHeight: "calc(100vh - 32px)",
   overflowY: "auto",
+  overscrollBehavior: "contain",
   ...glassStrongStyle,
   borderRadius: "var(--sh-radius-xl)",
   padding: "clamp(16px, 4vw, 22px)",

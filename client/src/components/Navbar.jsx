@@ -126,6 +126,12 @@ const getNotificationPath = (item, role) => {
 
 const Navbar = () => {
   const [open, setOpen] = useState(false);
+  const [sidebarScrolledTop, setSidebarScrolledTop] = useState(false);
+
+  useEffect(() => {
+    if (!open) setSidebarScrolledTop(false);
+  }, [open]);
+
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -155,6 +161,30 @@ const Navbar = () => {
   const [avatarMessage, setAvatarMessage] = useState(null);
   const [avatarSaving, setAvatarSaving] = useState(false);
   const [activeInfoPanelId, setActiveInfoPanelId] = useState(null);
+
+  const modalLocked =
+    settingsOpen || profileModalOpen || passwordOpen || Boolean(activeInfoPanelId);
+
+  useEffect(() => {
+    if (!modalLocked) return undefined;
+
+    const scrollbarGap = window.innerWidth - document.documentElement.clientWidth;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevBodyPaddingRight = document.body.style.paddingRight;
+
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    if (scrollbarGap > 0) {
+      document.body.style.paddingRight = `${scrollbarGap}px`;
+    }
+
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.paddingRight = prevBodyPaddingRight;
+    };
+  }, [modalLocked]);
   const [profileForm, setProfileForm] = useState({
     fullName: "",
     schoolIdNumber: "",
@@ -163,6 +193,15 @@ const Navbar = () => {
   const [profileMessage, setProfileMessage] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    setOpen(false);
+    setProfileOpen(false);
+    setProfileModalOpen(false);
+    setSettingsOpen(false);
+    setPasswordOpen(false);
+    setActiveInfoPanelId(null);
+  }, [location.pathname]);
   const profileRef = useRef(null);
   const notificationsRef = useRef(null);
   const avatarInputRef = useRef(null);
@@ -813,7 +852,24 @@ const Navbar = () => {
       </header>
 
       {open && (
-        <div style={sidebarStyle} className="sh-thin-scroll">
+        <div style={sidebarStyle}>
+          <div
+            aria-hidden="true"
+            style={{
+              ...sidebarTopBlurStyle,
+              opacity: sidebarScrolledTop ? 1 : 0,
+            }}
+          />
+          <div
+            style={sidebarScrollStyle}
+            className="sh-thin-scroll"
+            onScroll={(event) => {
+              const scrolled = event.currentTarget.scrollTop > 4;
+              if (scrolled !== sidebarScrolledTop) {
+                setSidebarScrolledTop(scrolled);
+              }
+            }}
+          >
           {user && (
             <div style={sidebarProfileStyle}>
               <div style={largeAvatarStyle}>
@@ -901,7 +957,7 @@ const Navbar = () => {
               </div>
             )}
           </nav>
-
+          </div>
         </div>
       )}
 
@@ -1733,15 +1789,43 @@ const sidebarStyle = {
   left: "12px",
   width: "min(300px, calc(100vw - 24px))",
   maxHeight: "calc(100vh - 78px - 24px - var(--sh-utility-strip))",
-  overflowY: "auto",
+  overflow: "hidden",
   ...glassStrongStyle,
   borderRadius: "var(--sh-radius-xl)",
-  padding: "clamp(14px, 5vw, 18px)",
   zIndex: 998,
   display: "flex",
   flexDirection: "column",
-  gap: "16px",
   animation: "scholarHubSidebarIn 260ms cubic-bezier(0.2, 0.9, 0.2, 1) both",
+};
+
+const sidebarScrollStyle = {
+  overflowY: "auto",
+  overscrollBehavior: "contain",
+  flex: 1,
+  minHeight: 0,
+  padding: "clamp(14px, 5vw, 18px)",
+  display: "flex",
+  flexDirection: "column",
+  gap: "16px",
+};
+
+const sidebarTopBlurStyle = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  right: 0,
+  height: "68px",
+  pointerEvents: "none",
+  zIndex: 2,
+  background:
+    "linear-gradient(to bottom, var(--sh-glass-bg-strong) 0%, rgba(0, 0, 0, 0) 100%)",
+  backdropFilter: "blur(14px) saturate(1.3)",
+  WebkitBackdropFilter: "blur(14px) saturate(1.3)",
+  maskImage:
+    "linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.85) 38%, rgba(0, 0, 0, 0) 100%)",
+  WebkitMaskImage:
+    "linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.85) 38%, rgba(0, 0, 0, 0) 100%)",
+  transition: "opacity 180ms ease",
 };
 
 const sidebarProfileStyle = {
@@ -1931,6 +2015,7 @@ const profileOverlayStyle = {
   alignItems: "center",
   justifyContent: "center",
   padding: "clamp(10px, 4vw, 20px)",
+  overscrollBehavior: "contain",
   zIndex: 1200,
 };
 
@@ -1938,6 +2023,7 @@ const profileModalStyle = {
   width: "min(600px, 100%)",
   maxHeight: "calc(100vh - 32px)",
   overflowY: "auto",
+  overscrollBehavior: "contain",
   ...glassStrongStyle,
   borderRadius: "var(--sh-radius-xl)",
   padding: "clamp(16px, 4vw, 22px)",

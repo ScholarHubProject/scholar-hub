@@ -56,7 +56,11 @@ const programFromCourseYear = (courseYear) =>
     .replace(/[-–—,|\s]+$/, "")
     .trim();
 
-const toDateInput = (value) => (value ? new Date(value).toISOString().slice(0, 10) : "");
+const toDateInput = (value) => {
+  if (!value) return "";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10);
+};
 
 const AcademicRecordDialog = ({ application, onClose, onSaved }) => {
   const requirements = useMemo(
@@ -95,8 +99,24 @@ const AcademicRecordDialog = ({ application, onClose, onSaved }) => {
     const handleKeyDown = (event) => {
       if (event.key === "Escape") onClose();
     };
+    const scrollbarGap = window.innerWidth - document.documentElement.clientWidth;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevBodyPaddingRight = document.body.style.paddingRight;
+
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    if (scrollbarGap > 0) {
+      document.body.style.paddingRight = `${scrollbarGap}px`;
+    }
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.paddingRight = prevBodyPaddingRight;
+    };
   }, [onClose]);
 
   const setField = (name, value) => setForm((current) => ({ ...current, [name]: value }));

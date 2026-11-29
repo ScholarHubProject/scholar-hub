@@ -169,15 +169,19 @@ export const formStyle = {
 
 export const inputStyle = {
   width: "100%",
-  padding: "12px 14px",
-  borderRadius: "var(--sh-radius-sm)",
+  minHeight: "44px",
+  padding: "11px 15px",
+  borderRadius: "14px",
   border: `1px solid ${colors.border}`,
   backgroundColor: colors.field,
   color: colors.text,
   fontSize: "14.5px",
-  boxShadow: "inset 0 1px 2px rgba(0, 0, 0, 0.04)",
-  // The focus ring is a :focus-visible rule in index.css so it can carry
-  // a box-shadow; an inline style cannot express a pseudo-class.
+  lineHeight: 1.45,
+  backdropFilter: "blur(10px)",
+  WebkitBackdropFilter: "blur(10px)",
+  boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(15, 23, 42, 0.05)",
+  // Hover and focus rings live in index.css so they respond smoothly to
+  // pointer and keyboard interaction in both light and dark themes.
 };
 
 // Buttons are capsules, the iOS shape. Primary, secondary and danger share one

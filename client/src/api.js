@@ -100,12 +100,29 @@ api.interceptors.request.use((config) => {
 
 // An expired or tampered token must not leave the app sitting on a page it can
 // no longer load. Clear the session and send the user back to /login once.
+// Transient cold-start / gateway errors on idempotent GET requests are retried
+// automatically before surfacing a "Failed to load" banner.
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const config = error.config;
     const status = error.response?.status;
+    const method = String(config?.method || "").toLowerCase();
+    const isTransient = !error.response || status === 502 || status === 503 || status === 504;
 
-    if (status === 401) {
+    if (config && method === "get" && isTransient) {
+      config.__retryCount = (config.__retryCount || 0) + 1;
+      if (config.__retryCount <= 2) {
+        await new Promise((resolve) => window.setTimeout(resolve, 600 * config.__retryCount));
+        return api(config);
+      }
+    }
+
+    const requestUrl = String(config?.url || "");
+    const isCredentialCheck =
+      requestUrl.includes("/login") || requestUrl.includes("/password/change");
+
+    if (status === 401 && !isCredentialCheck) {
       clearSession();
 
       if (!window.location.pathname.startsWith("/login")) {
