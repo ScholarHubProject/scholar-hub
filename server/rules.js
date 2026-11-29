@@ -299,6 +299,26 @@ const describeUserChangeProblem = ({
   return null;
 };
 
+const describeUserDeleteProblem = ({ actor, target, activeAdminCount = 0 } = {}) => {
+  if (!target) {
+    return { status: 404, message: "That account was not found." };
+  }
+
+  if (Number(actor?.id) === Number(target.id)) {
+    return { status: 409, message: "You cannot delete your own account." };
+  }
+
+  if (target.role === "Admin" && target.is_active !== false && activeAdminCount <= 1) {
+    return {
+      status: 409,
+      message:
+        "This is the last active admin account. Promote another account to Admin before deleting this one.",
+    };
+  }
+
+  return null;
+};
+
 // An announcement is visible once its publish time has passed, until its expiry,
 // and only to the audience it names. An admin sees everything regardless — the
 // page they manage announcements on has to show the scheduled and expired ones
@@ -362,6 +382,7 @@ module.exports = {
   describePasswordProblem,
   describeScholarshipAvailability,
   describeUserChangeProblem,
+  describeUserDeleteProblem,
   describeWithdrawProblem,
   isAnnouncementVisible,
   isApplicationOwner,

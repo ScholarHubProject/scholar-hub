@@ -34,6 +34,7 @@ const ACTION_LABELS = {
   "announcement.delete": "Announcement deleted",
   "user.create": "Account created",
   "user.update": "Account changed",
+  "user.delete": "Account deleted",
   "user.password-link": "Password link sent",
 };
 

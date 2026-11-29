@@ -329,6 +329,48 @@ test("a role outside the two the app knows is refused", () => {
   assert.equal(rules.describeUserChangeProblem({ actor: {}, target: null }).status, 404);
 });
 
+test("account deletion refuses missing accounts, self-deletion, and the last active admin", () => {
+  const actor = { id: 1, role: "Admin" };
+
+  assert.equal(rules.describeUserDeleteProblem({ actor, target: null }).status, 404);
+
+  assert.equal(
+    rules.describeUserDeleteProblem({
+      actor,
+      target: { id: 1, role: "Admin", is_active: true },
+      activeAdminCount: 2,
+    }).status,
+    409
+  );
+
+  assert.equal(
+    rules.describeUserDeleteProblem({
+      actor,
+      target: { id: 2, role: "Admin", is_active: true },
+      activeAdminCount: 1,
+    }).status,
+    409
+  );
+
+  assert.equal(
+    rules.describeUserDeleteProblem({
+      actor,
+      target: { id: 2, role: "Admin", is_active: false },
+      activeAdminCount: 1,
+    }),
+    null
+  );
+
+  assert.equal(
+    rules.describeUserDeleteProblem({
+      actor,
+      target: { id: 3, role: "Student", is_active: true },
+      activeAdminCount: 1,
+    }),
+    null
+  );
+});
+
 // ------------------------------------------------------------------
 // Announcements
 // ------------------------------------------------------------------

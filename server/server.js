@@ -4686,12 +4686,61 @@ const updateUser = async (req, res) => {
   }
 };
 
-// DELETE means deactivate. The verb is the one the client naturally reaches
-// for and the effect is the reversible one; nothing in this app ever removes an
-// account row.
-const deactivateUser = (req, res) => {
-  req.body = { isActive: false };
-  return updateUser(req, res);
+// Permanently deletes an account row. Related tokens and notification read rows
+// cascade automatically, while past applications keep their denormalised student
+// details with user_id cleared so historical records are not broken.
+const deleteUser = async (req, res) => {
+  const targetId = Number.parseInt(req.params.id, 10);
+
+  if (!Number.isInteger(targetId)) {
+    return res.status(404).json({ message: "That account was not found." });
+  }
+
+  try {
+    const rows = await runQuery(
+      `SELECT ${USER_LIST_COLUMNS} FROM users u WHERE id = ? LIMIT 1`,
+      [targetId]
+    );
+
+    const target = rows[0];
+
+    const problem = rules.describeUserDeleteProblem({
+      actor: req.user,
+      target,
+      activeAdminCount: await countActiveAdmins(),
+    });
+
+    if (problem) {
+      return res.status(problem.status).json({ message: problem.message });
+    }
+
+    await runQuery("UPDATE applications SET user_id = NULL WHERE user_id = ?", [targetId]);
+    await runQuery("DELETE FROM users WHERE id = ?", [targetId]);
+
+    if (target.avatar_path) {
+      storage.removeObject(target.avatar_path);
+    }
+
+    recordAudit(req, {
+      action: "user.delete",
+      entityType: "user",
+      entityId: targetId,
+      summary: `Deleted ${target.email} (${target.role})`,
+      metadata: {
+        fullname: target.fullname,
+        email: target.email,
+        role: target.role,
+      },
+    });
+
+    return res.json({
+      message: `${target.fullname} (${target.email}) was permanently deleted.`,
+      deletedId: targetId,
+    });
+  } catch (err) {
+    console.log("User Delete Error:", err);
+    return res.status(500).json({ message: "Failed to delete that account." });
+  }
 };
 
 // Sends the account's owner a link. The coordinator never sees a password and
@@ -4933,8 +4982,7 @@ api.get("/admin/recent-activity", requireRole("Admin"), getAdminRecentActivity);
 api.get("/users", requireRole("Admin"), getUsers);
 api.post("/users", requireRole("Admin"), createUser);
 api.put("/users/:id", requireRole("Admin"), updateUser);
-// DELETE deactivates. Nothing in this app removes an account row.
-api.delete("/users/:id", requireRole("Admin"), deactivateUser);
+api.delete("/users/:id", requireRole("Admin"), deleteUser);
 api.post("/users/:id/password-link", requireRole("Admin"), sendUserPasswordLink);
 
 api.get("/admin/audit-log", requireRole("Admin"), getAuditLog);

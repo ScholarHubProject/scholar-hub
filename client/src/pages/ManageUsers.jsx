@@ -174,6 +174,41 @@ const ManageUsers = () => {
     }
   };
 
+  const handleDelete = async (account) => {
+    const appWarning =
+      account.applicationCount > 0
+        ? ` Their ${account.applicationCount} existing application record(s) will remain in history without a linked account.`
+        : "";
+
+    if (
+      !window.confirm(
+        `Permanently delete ${account.fullname} (${account.email})? This cannot be undone.${appWarning}`
+      )
+    ) {
+      return;
+    }
+
+    setBusyId(account.id);
+    setNotice(null);
+
+    try {
+      const response = await api.delete(`/users/${account.id}`);
+      setAccounts((current) => current.filter((row) => row.id !== account.id));
+      showNotice(
+        "success",
+        response.data?.message || `${account.fullname} was permanently deleted.`
+      );
+      loadAccounts();
+    } catch (error) {
+      showNotice(
+        "error",
+        error.response?.data?.message || "That account could not be deleted."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const updateField = (field, value) =>
     setFormData((current) => ({ ...current, [field]: value }));
 
@@ -183,7 +218,7 @@ const ManageUsers = () => {
         <HeroBanner
           eyebrow="Accounts"
           title="Manage accounts"
-          subtitle="Add a coordinator, retire a graduate, or send someone a link to set their password. Nothing here deletes an account — deactivating stops sign-in and keeps the application history intact."
+          subtitle="Add a coordinator, retire a graduate, send a password link, or permanently delete unused accounts. Deactivating stops sign-in reversibly while deleting removes the account permanently."
           actions={
             <button
               type="button"
@@ -452,6 +487,17 @@ const ManageUsers = () => {
                                 Reactivate
                               </button>
                             ))}
+
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              style={buttonDangerStyle}
+                              disabled={busy}
+                              onClick={() => handleDelete(account)}
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
