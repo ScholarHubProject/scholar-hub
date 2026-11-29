@@ -408,56 +408,61 @@ module.exports = ({
 
   const getStudentAnalytics = async (req, res) => {
     try {
-      const [applications, scholarships, awardRows, leadRows] = await Promise.all([
-        runQuery(
-          `
-            SELECT ${APPLICATION_COLUMNS}
-            FROM applications a
-            LEFT JOIN scholarships s ON s.id = a.scholarship_id
-            WHERE (a.user_id = ? OR LOWER(a.email) = ?)
-            ORDER BY a.created_at DESC, a.id DESC
-          `,
-          [req.user.id, normalizeEmail(req.user.email)]
-        ),
-        runQuery(
-          "SELECT id, title, requirements, benefits, deadline, status FROM scholarships ORDER BY id"
-        ),
-        // Campus-wide, not per student: the award range and the release
-        // window are properties of the scholarship, so they are learned
-        // from everyone who has already been paid.
-        runQuery(
-          "SELECT scholarship_id, award_amount FROM applications WHERE award_amount IS NOT NULL AND award_amount > 0"
-        ),
-        runQuery(`
-          SELECT scholarship_id,
-            EXTRACT(EPOCH FROM (disbursed_at - COALESCE(status_updated_at, created_at))) / 86400 AS lead_days
-          FROM applications
-          WHERE disbursed_at IS NOT NULL
-        `),
-      ]);
+      const applications = await runQuery(
+        `
+          SELECT ${APPLICATION_COLUMNS}
+          FROM applications a
+          LEFT JOIN scholarships s ON s.id = a.scholarship_id
+          WHERE (a.user_id = ? OR LOWER(a.email) = ?)
+          ORDER BY a.created_at DESC, a.id DESC
+        `,
+        [req.user.id, normalizeEmail(req.user.email)]
+      );
+
+      const scholarships = await runQuery(
+        "SELECT id, title, requirements, benefits, deadline, status FROM scholarships ORDER BY id"
+      );
+
+      // Campus-wide, not per student: the award range and the release window
+      // are properties of the scholarship, so they are learned in one pass
+      // from everyone who has already been paid.
+      const historyRows = await runQuery(`
+        SELECT scholarship_id, award_amount, disbursed_at,
+          CASE
+            WHEN disbursed_at IS NOT NULL
+            THEN EXTRACT(EPOCH FROM (disbursed_at - COALESCE(status_updated_at, created_at))) / 86400
+            ELSE NULL
+          END AS lead_days
+        FROM applications
+        WHERE (award_amount IS NOT NULL AND award_amount > 0) OR disbursed_at IS NOT NULL
+      `);
 
       const scholarshipsById = new Map(
         scholarships.map((scholarship) => [Number(scholarship.id), scholarship])
       );
 
       const awardHistoryByScholarship = new Map();
-      awardRows.forEach((row) => {
-        const key = Number(row.scholarship_id);
-        const list = awardHistoryByScholarship.get(key) || [];
-        list.push(toNumber(row.award_amount));
-        awardHistoryByScholarship.set(key, list);
-      });
-
       const leadTimesByScholarship = new Map();
       const campusLeadTimes = [];
-      leadRows.forEach((row) => {
-        const days = toNumber(row.lead_days);
-        if (days == null || days < 0) return;
-        campusLeadTimes.push(days);
+
+      historyRows.forEach((row) => {
         const key = Number(row.scholarship_id);
-        const list = leadTimesByScholarship.get(key) || [];
-        list.push(days);
-        leadTimesByScholarship.set(key, list);
+        const amount = toNumber(row.award_amount);
+        if (amount != null && amount > 0) {
+          const list = awardHistoryByScholarship.get(key) || [];
+          list.push(amount);
+          awardHistoryByScholarship.set(key, list);
+        }
+
+        if (row.disbursed_at != null) {
+          const days = toNumber(row.lead_days);
+          if (days != null && days >= 0) {
+            campusLeadTimes.push(days);
+            const list = leadTimesByScholarship.get(key) || [];
+            list.push(days);
+            leadTimesByScholarship.set(key, list);
+          }
+        }
       });
 
       const enriched = applications.map((row) => ({

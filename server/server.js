@@ -88,7 +88,7 @@ const dbConfig = {
   user: process.env.DB_USER || process.env.PGUSER || databaseUrlConfig.user,
   password: process.env.DB_PASSWORD || process.env.PGPASSWORD || databaseUrlConfig.password,
   database: DATABASE,
-  max: Number(process.env.DB_CONNECTION_LIMIT) || 5,
+  max: Number(process.env.DB_CONNECTION_LIMIT) || 10,
   connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || 20000,
   idleTimeoutMillis: 30000,
   keepAlive: true,
