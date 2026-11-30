@@ -366,6 +366,18 @@ const describeAnnouncementProblem = ({ content, audience, publishAt, expiresAt }
   return null;
 };
 
+// Requiring inbox confirmation when no mail provider is configured locks every
+// newly registered student out of applying with no way to receive the link.
+const shouldRequireEmailVerification = ({ envValue, mailConfigured } = {}) => {
+  if (!mailConfigured) return false;
+  return String(envValue ?? "").trim().toLowerCase() !== "false";
+};
+
+const isUserEmailVerified = (user, { requireVerification = true } = {}) => {
+  if (!requireVerification) return true;
+  return Boolean(user?.email_verified_at);
+};
+
 module.exports = {
   ADMIN_SETTABLE_STATUSES,
   ANNOUNCEMENT_AUDIENCES,
@@ -386,6 +398,8 @@ module.exports = {
   describeWithdrawProblem,
   isAnnouncementVisible,
   isApplicationOwner,
+  isUserEmailVerified,
   resolveApplicationType,
+  shouldRequireEmailVerification,
   slotTransition,
 };

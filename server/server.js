@@ -144,6 +144,11 @@ const getRequestOrigin = (req) => {
   return `${protocol}://${host}`;
 };
 
+const resolveClientBaseUrl = (req) =>
+  String(process.env.APP_URL || req?.headers?.origin || getRequestOrigin(req) || "")
+    .trim()
+    .replace(/\/+$/, "");
+
 const isOriginAllowed = (origin, req) => {
   if (!origin) return true; // No Origin header: same-origin GET, or a non-browser client.
 
@@ -1193,7 +1198,15 @@ const ALLOWED_EMAIL_DOMAINS = String(process.env.ALLOWED_EMAIL_DOMAINS || "")
 // Verification gates *filing an application*, not signing in. A student who
 // mistypes their address has to be able to get in and correct it, and locking
 // them out of the account is how that becomes a support ticket instead.
-const REQUIRE_EMAIL_VERIFICATION = process.env.REQUIRE_EMAIL_VERIFICATION !== "false";
+// Skipped automatically when outgoing mail is not configured so new students
+// are never gated on an email the server cannot send.
+const REQUIRE_EMAIL_VERIFICATION = rules.shouldRequireEmailVerification({
+  envValue: process.env.REQUIRE_EMAIL_VERIFICATION,
+  mailConfigured: mailer.isMailConfigured(),
+});
+
+const isAccountEmailVerified = (user) =>
+  rules.isUserEmailVerified(user, { requireVerification: REQUIRE_EMAIL_VERIFICATION });
 
 const VERIFICATION_TOKEN_HOURS = 24;
 
@@ -1201,7 +1214,7 @@ const VERIFICATION_TOKEN_HOURS = 24;
 // forwarded old email cannot still be redeemed. Never throws at the caller: a
 // registration that succeeded must not be reported as failed because the mail
 // provider was down.
-const issueEmailVerification = async ({ id, email, fullname }) => {
+const issueEmailVerification = async ({ id, email, fullname, baseUrl }) => {
   try {
     const { rawToken, tokenHash } = auth.createResetToken();
 
@@ -1220,6 +1233,7 @@ const issueEmailVerification = async ({ id, email, fullname }) => {
       to: email,
       name: fullname,
       rawToken,
+      baseUrl,
     });
 
     return { sent: Boolean(delivery?.sent) };
@@ -1372,6 +1386,7 @@ const registerUser = async (req, res) => {
         id: newUser.id,
         email: cleanEmail,
         fullname: cleanFullname,
+        baseUrl: resolveClientBaseUrl(req),
       }).then(({ sent }) =>
         res.status(201).json({
           message: "Registration Successful",
@@ -1648,7 +1663,7 @@ const loginUser = async (req, res) => {
         contactNumber: user.contact_number,
         avatarPath: user.avatar_path,
         role: user.role,
-        emailVerified: Boolean(user.email_verified_at),
+        emailVerified: isAccountEmailVerified(user),
       },
     });
   } catch (err) {
@@ -1715,13 +1730,20 @@ const requestPasswordReset = async (req, res) => {
   }
 
   try {
+    const baseUrl = resolveClientBaseUrl(req);
+    const mailReady = mailer.isMailConfigured();
+    const unconfiguredReply = {
+      message:
+        "Password reset emails are not configured on this server yet. Please contact the scholarship office to reset your password.",
+    };
+
     const rows = await runQuery(
       "SELECT id, fullname, email FROM users WHERE LOWER(email) = ? LIMIT 1",
       [cleanEmail]
     );
 
     if (rows.length === 0) {
-      return res.json(genericReply);
+      return mailReady ? res.json(genericReply) : res.status(503).json(unconfiguredReply);
     }
 
     const user = rows[0];
@@ -1743,17 +1765,18 @@ const requestPasswordReset = async (req, res) => {
       to: user.email,
       name: user.fullname,
       rawToken,
+      baseUrl,
     });
 
     // With no mail provider configured the link would otherwise be unreachable,
     // so it is logged for the operator instead of being silently dropped.
     if (!mailResult.sent) {
       console.log(
-        `Password reset link for ${user.email} (email not sent: ${mailResult.reason}): /reset-password?token=${rawToken}`
+        `Password reset link for ${user.email} (email not sent: ${mailResult.reason}): ${mailer.buildActionUrl("/reset-password", rawToken, { baseUrl })}`
       );
     }
 
-    return res.json(genericReply);
+    return mailReady ? res.json(genericReply) : res.status(503).json(unconfiguredReply);
   } catch (err) {
     console.log("Password Reset Request Error:", err);
     return res.json(genericReply);
@@ -1920,7 +1943,7 @@ const resendEmailVerification = async (req, res) => {
 
     const user = rows[0];
 
-    if (user.email_verified_at) {
+    if (isAccountEmailVerified(user)) {
       return res.json({
         message: "That address is already confirmed.",
         emailVerified: true,
@@ -1933,7 +1956,10 @@ const resendEmailVerification = async (req, res) => {
       throttleIdentifier("email-verify", req, String(req.user.id))
     );
 
-    const { sent } = await issueEmailVerification(user);
+    const { sent } = await issueEmailVerification({
+      ...user,
+      baseUrl: resolveClientBaseUrl(req),
+    });
 
     return res.json({
       message: sent
@@ -3818,7 +3844,7 @@ const getCurrentUser = (req, res) => {
         contactNumber: user.contact_number,
         avatarPath: user.avatar_path,
         role: user.role,
-        emailVerified: Boolean(user.email_verified_at),
+        emailVerified: isAccountEmailVerified(user),
       },
     });
   });
@@ -4368,7 +4394,7 @@ const mapUserRow = (row) => ({
   avatarPath: row.avatar_path,
   role: row.role,
   isActive: row.is_active !== false,
-  emailVerified: Boolean(row.email_verified_at),
+  emailVerified: isAccountEmailVerified(row),
   deactivatedAt: row.deactivated_at,
   createdAt: row.created_at,
   applicationCount: row.application_count == null ? null : Number(row.application_count),
@@ -4413,7 +4439,9 @@ const getUsers = async (req, res) => {
 
   if (state === "active") conditions.push("u.is_active IS NOT FALSE");
   if (state === "inactive") conditions.push("u.is_active IS FALSE");
-  if (state === "unverified") conditions.push("u.email_verified_at IS NULL");
+  if (state === "unverified") {
+    conditions.push(REQUIRE_EMAIL_VERIFICATION ? "u.email_verified_at IS NULL" : "FALSE");
+  }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
@@ -4519,17 +4547,19 @@ const createUser = async (req, res) => {
       [userId, tokenHash]
     );
 
+    const baseUrl = resolveClientBaseUrl(req);
     const mailResult = await mailer.sendAccountInviteEmail({
       to: cleanEmail,
       name: fullname,
       rawToken,
       role,
       invitedBy: req.user?.email,
+      baseUrl,
     });
 
     if (!mailResult.sent) {
       console.log(
-        `Account invite for ${cleanEmail} (email not sent: ${mailResult.reason}): /reset-password?token=${rawToken}`
+        `Account invite for ${cleanEmail} (email not sent: ${mailResult.reason}): ${mailer.buildActionUrl("/reset-password", rawToken, { baseUrl })}`
       );
     }
 
@@ -4576,6 +4606,7 @@ const updateUser = async (req, res) => {
   if (req.body?.fullname !== undefined) changes.fullname = String(req.body.fullname).trim();
   if (req.body?.role !== undefined) changes.role = String(req.body.role).trim();
   if (req.body?.isActive !== undefined) changes.isActive = Boolean(req.body.isActive);
+  if (req.body?.emailVerified === true) changes.emailVerified = true;
   if (req.body?.schoolIdNumber !== undefined) {
     changes.schoolIdNumber = String(req.body.schoolIdNumber).trim();
   }
@@ -4638,6 +4669,10 @@ const updateUser = async (req, res) => {
       );
     }
 
+    if (changes.emailVerified === true) {
+      assignments.push("email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP)");
+    }
+
     values.push(targetId);
 
     await runQuery(`UPDATE users SET ${assignments.join(", ")} WHERE id = ?`, values);
@@ -4651,6 +4686,10 @@ const updateUser = async (req, res) => {
 
       if (changes.isActive !== undefined && changes.isActive !== (target.is_active !== false)) {
         parts.push(changes.isActive ? "reactivated" : "deactivated");
+      }
+
+      if (changes.emailVerified === true && !target.email_verified_at) {
+        parts.push("email confirmed");
       }
 
       if (parts.length === 0) parts.push("profile details");
@@ -4874,15 +4913,17 @@ const sendUserPasswordLink = async (req, res) => {
       [target.id, tokenHash]
     );
 
+    const baseUrl = resolveClientBaseUrl(req);
     const mailResult = await mailer.sendPasswordResetEmail({
       to: target.email,
       name: target.fullname,
       rawToken,
+      baseUrl,
     });
 
     if (!mailResult.sent) {
       console.log(
-        `Password link for ${target.email} (email not sent: ${mailResult.reason}): /reset-password?token=${rawToken}`
+        `Password link for ${target.email} (email not sent: ${mailResult.reason}): ${mailer.buildActionUrl("/reset-password", rawToken, { baseUrl })}`
       );
     }
 

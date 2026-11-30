@@ -598,6 +598,24 @@ const ManageUsers = () => {
                               </button>
                             )}
 
+                            {account.isActive && !account.emailVerified && (
+                              <button
+                                type="button"
+                                style={tablePrimaryButtonStyle}
+                                disabled={busy}
+                                title="Confirm email address so this student can apply"
+                                onClick={() =>
+                                  applyChange(
+                                    account,
+                                    { emailVerified: true },
+                                    (updated) => `${updated.fullname}'s email is now confirmed.`
+                                  )
+                                }
+                              >
+                                Confirm email
+                              </button>
+                            )}
+
                             {account.isActive && (
                               <button
                                 type="button"

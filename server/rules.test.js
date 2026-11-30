@@ -427,3 +427,50 @@ test("an announcement cannot expire before it is published", () => {
     /All, Students or Admins/
   );
 });
+
+// ------------------------------------------------------------------
+// Email verification gate
+// ------------------------------------------------------------------
+test("email verification is skipped when outgoing mail is not configured", () => {
+  assert.equal(
+    rules.shouldRequireEmailVerification({ envValue: undefined, mailConfigured: false }),
+    false
+  );
+  assert.equal(
+    rules.shouldRequireEmailVerification({ envValue: "true", mailConfigured: false }),
+    false
+  );
+});
+
+test("email verification respects REQUIRE_EMAIL_VERIFICATION when mail is configured", () => {
+  assert.equal(
+    rules.shouldRequireEmailVerification({ envValue: undefined, mailConfigured: true }),
+    true
+  );
+  assert.equal(
+    rules.shouldRequireEmailVerification({ envValue: "false", mailConfigured: true }),
+    false
+  );
+  assert.equal(
+    rules.shouldRequireEmailVerification({ envValue: "FALSE", mailConfigured: true }),
+    false
+  );
+});
+
+test("an account counts as verified when verification is disabled or stamped", () => {
+  assert.equal(
+    rules.isUserEmailVerified({ email_verified_at: null }, { requireVerification: false }),
+    true
+  );
+  assert.equal(
+    rules.isUserEmailVerified({ email_verified_at: null }, { requireVerification: true }),
+    false
+  );
+  assert.equal(
+    rules.isUserEmailVerified(
+      { email_verified_at: "2026-11-30T00:00:00Z" },
+      { requireVerification: true }
+    ),
+    true
+  );
+});

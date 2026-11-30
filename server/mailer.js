@@ -19,9 +19,13 @@
 // Brevo wins when both are set. With neither, every send resolves to
 // { sent: false } and logs a line, so nothing throws and the app still works.
 
-const BREVO_API_KEY = process.env.BREVO_API_KEY || "";
-const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
-const APP_URL = (process.env.APP_URL || "").replace(/\/+$/, "");
+const cleanEnvValue = (value) =>
+  String(value || "")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .trim();
+
+const APP_URL = cleanEnvValue(process.env.APP_URL).replace(/\/+$/, "");
 
 // Accepts either "Name <a@b.com>" or a bare "a@b.com".
 const parseFromAddress = (value) => {
@@ -32,16 +36,18 @@ const parseFromAddress = (value) => {
   return { name: "ScholarHub", email: String(value).trim() };
 };
 
-const DEFAULT_FROM = BREVO_API_KEY ? "" : "ScholarHub <onboarding@resend.dev>";
-const FROM_ADDRESS = process.env.MAIL_FROM || DEFAULT_FROM;
-
-const activeProvider = () => {
-  if (BREVO_API_KEY) return "brevo";
-  if (RESEND_API_KEY) return "resend";
+const activeProvider = (env = process.env) => {
+  if (cleanEnvValue(env.BREVO_API_KEY)) return "brevo";
+  if (cleanEnvValue(env.RESEND_API_KEY)) return "resend";
   return null;
 };
 
-const isMailConfigured = () => Boolean(activeProvider());
+const isMailConfigured = (env = process.env) => Boolean(activeProvider(env));
+
+const buildActionUrl = (pathname, rawToken, { appUrl = APP_URL, baseUrl = "" } = {}) => {
+  const base = cleanEnvValue(appUrl || baseUrl).replace(/\/+$/, "");
+  return `${base}${pathname}?token=${encodeURIComponent(rawToken)}`;
+};
 
 const escapeHtml = (value) =>
   String(value ?? "")
@@ -51,13 +57,45 @@ const escapeHtml = (value) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
-const sendViaBrevo = ({ to, subject, html, text }) => {
-  const from = parseFromAddress(FROM_ADDRESS);
+let cachedBrevoSenderKey = "";
+let cachedBrevoSenderEmail = "";
 
-  return fetch("https://api.brevo.com/v3/smtp/email", {
+// When BREVO_API_KEY is added in Netlify without MAIL_FROM, ask Brevo once for
+// the account's active verified sender instead of dropping every outgoing email.
+const resolveBrevoSender = async (apiKey, explicitFrom, fetchImpl) => {
+  if (explicitFrom) return parseFromAddress(explicitFrom);
+
+  if (cachedBrevoSenderKey === apiKey && cachedBrevoSenderEmail) {
+    return { name: "ScholarHub", email: cachedBrevoSenderEmail };
+  }
+
+  const response = await fetchImpl("https://api.brevo.com/v3/senders", {
+    headers: {
+      "api-key": apiKey,
+      Accept: "application/json",
+    },
+  });
+
+  if (!response.ok) return null;
+
+  const data = await response.json();
+  const activeSender = Array.isArray(data?.senders)
+    ? data.senders.find((sender) => sender?.active && sender?.email)
+    : null;
+
+  if (!activeSender?.email) return null;
+
+  cachedBrevoSenderKey = apiKey;
+  cachedBrevoSenderEmail = activeSender.email;
+
+  return { name: "ScholarHub", email: activeSender.email };
+};
+
+const sendViaBrevo = ({ apiKey, from, to, subject, html, text }, fetchImpl) =>
+  fetchImpl("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: {
-      "api-key": BREVO_API_KEY,
+      "api-key": apiKey,
       "Content-Type": "application/json",
       Accept: "application/json",
     },
@@ -69,20 +107,22 @@ const sendViaBrevo = ({ to, subject, html, text }) => {
       textContent: text,
     }),
   });
-};
 
-const sendViaResend = ({ to, subject, html, text }) =>
-  fetch("https://api.resend.com/emails", {
+const sendViaResend = ({ apiKey, fromAddress, to, subject, html, text }, fetchImpl) =>
+  fetchImpl("https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${RESEND_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ from: FROM_ADDRESS, to: [to], subject, html, text }),
+    body: JSON.stringify({ from: fromAddress, to: [to], subject, html, text }),
   });
 
-const sendMail = async ({ to, subject, html, text }) => {
-  const provider = activeProvider();
+const sendMail = async (
+  { to, subject, html, text },
+  { env = process.env, fetchImpl = fetch } = {}
+) => {
+  const provider = activeProvider(env);
 
   if (!provider) {
     console.log(
@@ -91,16 +131,34 @@ const sendMail = async ({ to, subject, html, text }) => {
     return { sent: false, reason: "not-configured" };
   }
 
-  if (!FROM_ADDRESS) {
-    console.log("Email skipped: MAIL_FROM is not set, so there is no sender address.");
-    return { sent: false, reason: "no-sender" };
-  }
+  const explicitFrom = cleanEnvValue(env.MAIL_FROM);
 
   try {
-    const response =
-      provider === "brevo"
-        ? await sendViaBrevo({ to, subject, html, text })
-        : await sendViaResend({ to, subject, html, text });
+    let response;
+
+    if (provider === "brevo") {
+      const apiKey = cleanEnvValue(env.BREVO_API_KEY);
+      const from = await resolveBrevoSender(apiKey, explicitFrom, fetchImpl);
+
+      if (!from?.email) {
+        console.log(
+          "Email skipped: MAIL_FROM is not set and Brevo has no active verified sender."
+        );
+        return { sent: false, reason: "no-sender" };
+      }
+
+      response = await sendViaBrevo(
+        { apiKey, from, to, subject, html, text },
+        fetchImpl
+      );
+    } else {
+      const apiKey = cleanEnvValue(env.RESEND_API_KEY);
+      const fromAddress = explicitFrom || "ScholarHub <onboarding@resend.dev>";
+      response = await sendViaResend(
+        { apiKey, fromAddress, to, subject, html, text },
+        fetchImpl
+      );
+    }
 
     if (!response.ok) {
       const body = await response.text();
@@ -129,25 +187,31 @@ const layout = (heading, bodyHtml) => `
   </div>
 `;
 
-const sendPasswordResetEmail = ({ to, name, rawToken }) => {
-  const resetUrl = `${APP_URL || ""}/reset-password?token=${encodeURIComponent(rawToken)}`;
+const sendPasswordResetEmail = ({ to, name, rawToken, baseUrl }, runtime) => {
+  const resetUrl = buildActionUrl("/reset-password", rawToken, {
+    appUrl: runtime?.env ? cleanEnvValue(runtime.env.APP_URL) : APP_URL,
+    baseUrl,
+  });
 
-  return sendMail({
-    to,
-    subject: "Reset your ScholarHub password",
-    text: `Hi ${name || "there"}, open this link to choose a new password: ${resetUrl} (valid for 60 minutes)`,
-    html: layout(
-      "Reset your password",
-      `<p>Hi ${escapeHtml(name || "there")},</p>
+  return sendMail(
+    {
+      to,
+      subject: "Reset your ScholarHub password",
+      text: `Hi ${name || "there"}, open this link to choose a new password: ${resetUrl} (valid for 60 minutes)`,
+      html: layout(
+        "Reset your password",
+        `<p>Hi ${escapeHtml(name || "there")},</p>
        <p>Use the button below to choose a new password. The link is valid for 60 minutes and can be used once.</p>
        <p><a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Choose a new password</a></p>
        <p style="font-size:13px;color:#6b7280">If you did not ask for this, you can ignore this email &mdash; your password stays the same.</p>`
-    ),
-  });
+      ),
+    },
+    runtime
+  );
 };
 
-const sendEmailVerificationEmail = ({ to, name, rawToken }) => {
-  const verifyUrl = `${APP_URL || ""}/verify-email?token=${encodeURIComponent(rawToken)}`;
+const sendEmailVerificationEmail = ({ to, name, rawToken, baseUrl }) => {
+  const verifyUrl = buildActionUrl("/verify-email", rawToken, { baseUrl });
 
   return sendMail({
     to,
@@ -166,8 +230,8 @@ const sendEmailVerificationEmail = ({ to, name, rawToken }) => {
 // Sent to the address on the account, not to the person who pressed the button:
 // a coordinator resetting a student's password must not be able to redirect the
 // link to themselves.
-const sendAccountInviteEmail = ({ to, name, rawToken, role, invitedBy }) => {
-  const resetUrl = `${APP_URL || ""}/reset-password?token=${encodeURIComponent(rawToken)}`;
+const sendAccountInviteEmail = ({ to, name, rawToken, role, invitedBy, baseUrl }) => {
+  const resetUrl = buildActionUrl("/reset-password", rawToken, { baseUrl });
 
   return sendMail({
     to,
@@ -217,6 +281,7 @@ const sendApplicationStatusEmail = ({ to, name, scholarshipTitle, status, remark
 };
 
 module.exports = {
+  buildActionUrl,
   isMailConfigured,
   sendMail,
   sendAccountInviteEmail,
