@@ -1,6 +1,8 @@
+import { useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
+import AppDialogHost from "./components/AppDialogHost";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -23,7 +25,7 @@ import ScholarshipPage from "./pages/ScholarshipPage";
 import TrackStatus from "./pages/TrackStatus";
 import QrCode from "./pages/QrCode";
 import { getSavedSettings } from "./settings";
-import { clearSession, getStoredUser, isLoggedIn } from "./api";
+import api, { clearSession, getStoredUser, isLoggedIn, saveUser } from "./api";
 
 // These guards only decide what to render. They are a convenience, not a
 // security boundary: the cached user lives in localStorage and the person
@@ -96,6 +98,49 @@ const LoginRoute = ({ children }) => {
 
 function App() {
   const location = useLocation();
+  const lastSessionCheckRef = useRef(0);
+
+  // Verifies the cached token against the live `users` table on load, refresh,
+  // route transitions and tab focus so an account deleted or deactivated by an
+  // admin loses access immediately rather than staying signed in until expiry.
+  useEffect(() => {
+    const verifyLiveSession = () => {
+      if (!isLoggedIn()) return;
+
+      const now = Date.now();
+      if (now - lastSessionCheckRef.current < 1500) return;
+      lastSessionCheckRef.current = now;
+
+      api
+        .get("/me")
+        .then((response) => {
+          if (response.data?.user && isLoggedIn()) {
+            saveUser(response.data.user);
+          }
+        })
+        .catch(() => {
+          // 401 responses (ACCOUNT_DELETED / ACCOUNT_DEACTIVATED / expired) are
+          // handled centrally by the axios interceptor in api.js.
+        });
+    };
+
+    verifyLiveSession();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        verifyLiveSession();
+      }
+    };
+
+    window.addEventListener("focus", verifyLiveSession);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.removeEventListener("focus", verifyLiveSession);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [location.pathname]);
+
   const hideNavbar = [
     "/",
     "/login",
@@ -109,6 +154,7 @@ function App() {
   return (
     <>
       {!hideNavbar && <Navbar />}
+      <AppDialogHost />
 
       <Routes>
         <Route path="/" element={<Home />} />

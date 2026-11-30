@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import api, { getStoredUser } from "../api";
+import { showConfirm } from "../dialogStore";
 import { HeroBanner } from "../components/ui";
 import {
   buttonDangerStyle,
@@ -188,16 +189,19 @@ const ManageUsers = () => {
   };
 
   const handleDelete = async (account) => {
-    const appWarning =
-      account.applicationCount > 0
-        ? ` Their ${account.applicationCount} existing application record(s) will remain in history without a linked account.`
-        : "";
+    const confirmed = await showConfirm({
+      eyebrow: "Permanent action",
+      title: "Delete account?",
+      message: `Permanently delete ${account.fullname} (${account.email})? This cannot be undone.`,
+      detail:
+        account.applicationCount > 0
+          ? `Their ${account.applicationCount} existing application record(s) will remain in history without a linked account.`
+          : undefined,
+      confirmLabel: "Delete account",
+      tone: "danger",
+    });
 
-    if (
-      !window.confirm(
-        `Permanently delete ${account.fullname} (${account.email})? This cannot be undone.${appWarning}`
-      )
-    ) {
+    if (!confirmed) {
       return;
     }
 
@@ -256,18 +260,23 @@ const ManageUsers = () => {
       (sum, account) => sum + Number(account.applicationCount || 0),
       0
     );
-    const appWarning =
-      totalApps > 0
-        ? ` ${totalApps} existing application record(s) will remain in history without linked accounts.`
-        : "";
 
-    if (
-      !window.confirm(
-        `Permanently delete ${selectedIds.length} selected account${
-          selectedIds.length === 1 ? "" : "s"
-        }? This cannot be undone.${appWarning}`
-      )
-    ) {
+    const confirmed = await showConfirm({
+      eyebrow: "Permanent action",
+      title: `Delete ${selectedIds.length} selected account${
+        selectedIds.length === 1 ? "" : "s"
+      }?`,
+      message: "The selected accounts will be permanently deleted. This cannot be undone.",
+      detail:
+        totalApps > 0
+          ? `${totalApps} existing application record(s) will remain in history without linked accounts.`
+          : undefined,
+      confirmLabel:
+        selectedIds.length === 1 ? "Delete account" : `Delete ${selectedIds.length} accounts`,
+      tone: "danger",
+    });
+
+    if (!confirmed) {
       return;
     }
 
@@ -634,12 +643,19 @@ const ManageUsers = () => {
                                   type="button"
                                   style={tableWarningButtonStyle}
                                   disabled={busy}
-                                  onClick={() => {
-                                    if (
-                                      !window.confirm(
-                                        `Deactivate ${account.fullname}? They will not be able to sign in. Their applications and award history stay exactly as they are.`
-                                      )
-                                    ) {
+                                  onClick={async () => {
+                                    const confirmed = await showConfirm({
+                                      eyebrow: "Account access",
+                                      title: `Deactivate ${account.fullname}?`,
+                                      message:
+                                        "They will not be able to sign in until reactivated.",
+                                      detail:
+                                        "Their applications and award history stay exactly as they are.",
+                                      confirmLabel: "Deactivate",
+                                      tone: "warning",
+                                    });
+
+                                    if (!confirmed) {
                                       return;
                                     }
 

@@ -378,6 +378,30 @@ const isUserEmailVerified = (user, { requireVerification = true } = {}) => {
   return Boolean(user?.email_verified_at);
 };
 
+// Evaluates a live `users` row for an already-signed JWT so deleted or
+// deactivated accounts lose access immediately rather than waiting for token expiry.
+const describeSessionAccountProblem = (user) => {
+  if (!user) {
+    return {
+      status: 401,
+      code: "ACCOUNT_DELETED",
+      message:
+        "Your account has been deleted by an administrator. Please sign up to create a new account.",
+    };
+  }
+
+  if (user.is_active === false) {
+    return {
+      status: 401,
+      code: "ACCOUNT_DEACTIVATED",
+      message:
+        "Your account has been deactivated by an administrator. Contact the scholarship office or sign up with another email.",
+    };
+  }
+
+  return null;
+};
+
 module.exports = {
   ADMIN_SETTABLE_STATUSES,
   ANNOUNCEMENT_AUDIENCES,
@@ -393,6 +417,7 @@ module.exports = {
   describeEmailProblem,
   describePasswordProblem,
   describeScholarshipAvailability,
+  describeSessionAccountProblem,
   describeUserChangeProblem,
   describeUserDeleteProblem,
   describeWithdrawProblem,

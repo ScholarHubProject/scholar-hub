@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import api, { clearSession, getStoredUser, getUploadUrl } from "../api";
+import { showAlert } from "../dialogStore";
 import { DEFAULT_SETTINGS } from "../settings";
 import { updateSavedAccount } from "../savedAccounts";
 import {
@@ -604,15 +605,30 @@ const Navbar = () => {
         syncStoredUser({ emailVerified: true });
       }
 
-      window.alert(response.data?.message || "A new confirmation link is on its way.");
+      setProfileOpen(false);
+      await showAlert({
+        eyebrow: "Email confirmation",
+        title: response.data?.emailVerified
+          ? "Email confirmed"
+          : response.data?.sent === false
+            ? "Confirmation email not sent"
+            : "Confirmation link sent",
+        message: response.data?.message || "A new confirmation link is on its way.",
+        tone:
+          response.data?.emailVerified || response.data?.sent ? "success" : "warning",
+      });
     } catch (error) {
-      window.alert(
-        error.response?.data?.message ||
-          "Could not send a confirmation email right now. Please try again."
-      );
+      setProfileOpen(false);
+      await showAlert({
+        eyebrow: "Email confirmation",
+        title: "Unable to send confirmation",
+        message:
+          error.response?.data?.message ||
+          "Could not send a confirmation email right now. Please try again.",
+        tone: "danger",
+      });
     } finally {
       setResendingVerification(false);
-      setProfileOpen(false);
     }
   };
 

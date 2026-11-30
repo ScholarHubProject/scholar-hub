@@ -1,7 +1,11 @@
 import axios from "axios";
+import { forgetAccount } from "./savedAccounts";
 
 const TOKEN_KEY = "authToken";
 const USER_KEY = "currentUser";
+const REVOKED_ACCOUNT_KEY = "scholarHubRevokedAccount";
+const USER_CHANGED_EVENT = "scholarHubUserChanged";
+let redirectingToLogin = false;
 
 const trimTrailingSlashes = (value) => value.replace(/\/+$/, "");
 
@@ -43,18 +47,38 @@ export const getStoredUser = () => {
   }
 };
 
+export const getRevokedAccountNotice = () => {
+  try {
+    return JSON.parse(localStorage.getItem(REVOKED_ACCOUNT_KEY));
+  } catch {
+    return null;
+  }
+};
+
+export const clearRevokedAccountNotice = () => {
+  localStorage.removeItem(REVOKED_ACCOUNT_KEY);
+};
+
 export const saveSession = (token, user) => {
+  clearRevokedAccountNotice();
   if (token) localStorage.setItem(TOKEN_KEY, token);
-  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+  if (user) {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    window.dispatchEvent(new CustomEvent(USER_CHANGED_EVENT, { detail: user }));
+  }
 };
 
 export const saveUser = (user) => {
-  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+  if (user) {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    window.dispatchEvent(new CustomEvent(USER_CHANGED_EVENT, { detail: user }));
+  }
 };
 
 export const clearSession = () => {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  window.dispatchEvent(new CustomEvent(USER_CHANGED_EVENT, { detail: null }));
 };
 
 export const isLoggedIn = () => Boolean(getToken());
@@ -123,9 +147,34 @@ api.interceptors.response.use(
       requestUrl.includes("/login") || requestUrl.includes("/password/change");
 
     if (status === 401 && !isCredentialCheck) {
+      const previousUser = getStoredUser();
+      const errorCode = error.response?.data?.code;
       clearSession();
 
-      if (!window.location.pathname.startsWith("/login")) {
+      if (errorCode === "ACCOUNT_DELETED" || errorCode === "ACCOUNT_DEACTIVATED") {
+        const reason = errorCode === "ACCOUNT_DELETED" ? "deleted" : "deactivated";
+        const revokedInfo = {
+          reason,
+          email: previousUser?.email || "",
+          name: previousUser?.fullname || previousUser?.name || "",
+        };
+
+        try {
+          localStorage.setItem(REVOKED_ACCOUNT_KEY, JSON.stringify(revokedInfo));
+        } catch {
+          // Storage quota errors do not block the redirect query param.
+        }
+
+        if (reason === "deleted" && previousUser?.email) {
+          forgetAccount(previousUser.email);
+        }
+
+        if (!redirectingToLogin) {
+          redirectingToLogin = true;
+          window.location.replace(`/login?reason=${reason}`);
+        }
+      } else if (!redirectingToLogin && !window.location.pathname.startsWith("/login")) {
+        redirectingToLogin = true;
         window.location.replace("/login?expired=1");
       }
     }

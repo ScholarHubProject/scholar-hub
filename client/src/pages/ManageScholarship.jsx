@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../api";
+import { showConfirm } from "../dialogStore";
 import { SYNC_CHANNELS, broadcastChange } from "../liveSync";
 import { HeroBanner } from "../components/ui";
 import { SCHOLARSHIP_CATEGORIES, getScholarshipCategory } from "../scholarshipCategories";
@@ -170,7 +171,16 @@ const ManageScholarship = () => {
   };
 
   const handleDelete = async (id) => {
-    const confirmed = window.confirm("Delete this scholarship record?");
+    const target = scholarships.find((item) => String(item.id) === String(id));
+    const confirmed = await showConfirm({
+      eyebrow: "Scholarship management",
+      title: "Delete scholarship record?",
+      message: target?.title
+        ? `Permanently delete "${target.title}" from the scholarship catalog?`
+        : "Permanently delete this scholarship record?",
+      confirmLabel: "Delete scholarship",
+      tone: "danger",
+    });
 
     if (!confirmed) {
       return;

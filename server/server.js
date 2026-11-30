@@ -216,24 +216,99 @@ const attachUser = (req, res, next) => {
   next();
 };
 
-const requireAuth = (req, res, next) => {
+const SESSION_CHECK_TTL_MS = 1500;
+const sessionAccountCache = new Map();
+const inflightSessionChecks = new Map();
+
+const invalidateSessionAccountCache = (userId) => {
+  if (userId == null) return;
+  sessionAccountCache.delete(Number(userId));
+};
+
+const fetchSessionAccount = (userId) => {
+  const key = Number(userId);
+  const cached = sessionAccountCache.get(key);
+
+  if (cached && cached.expiresAt > Date.now()) {
+    return Promise.resolve(cached.row);
+  }
+
+  if (inflightSessionChecks.has(key)) {
+    return inflightSessionChecks.get(key);
+  }
+
+  const pending = new Promise((resolve, reject) => {
+    db.query(
+      "SELECT id, email, role, is_active FROM users WHERE id = ? LIMIT 1",
+      [key],
+      (err, rows) => {
+        inflightSessionChecks.delete(key);
+
+        if (err) {
+          reject(err);
+          return;
+        }
+
+        const row = rows[0] || null;
+        sessionAccountCache.set(key, {
+          row,
+          expiresAt: Date.now() + SESSION_CHECK_TTL_MS,
+        });
+        resolve(row);
+      }
+    );
+  });
+
+  inflightSessionChecks.set(key, pending);
+  return pending;
+};
+
+const verifyActiveSession = async (req, res) => {
   if (!req.user) {
-    return res.status(401).json({
+    res.status(401).json({
       message: "Please log in to continue.",
       code: "UNAUTHENTICATED",
     });
+    return false;
   }
 
+  try {
+    const row = await fetchSessionAccount(req.user.id);
+    const problem = rules.describeSessionAccountProblem(row);
+
+    if (problem) {
+      res.status(problem.status).json({
+        message: problem.message,
+        code: problem.code,
+      });
+      return false;
+    }
+
+    req.user = { id: Number(row.id), email: row.email, role: row.role };
+    return true;
+  } catch (err) {
+    console.log("Session Verification Error:", err.message);
+
+    if (isDbConnectionError(err)) {
+      res.status(503).json({
+        message: dbUnavailableMessage,
+        error: err.code,
+      });
+      return false;
+    }
+
+    res.status(500).json({ message: "Failed to verify your session." });
+    return false;
+  }
+};
+
+const requireAuth = async (req, res, next) => {
+  if (!(await verifyActiveSession(req, res))) return undefined;
   return next();
 };
 
-const requireRole = (role) => (req, res, next) => {
-  if (!req.user) {
-    return res.status(401).json({
-      message: "Please log in to continue.",
-      code: "UNAUTHENTICATED",
-    });
-  }
+const requireRole = (role) => async (req, res, next) => {
+  if (!(await verifyActiveSession(req, res))) return undefined;
 
   if (req.user.role !== role) {
     return res.status(403).json({
@@ -3814,23 +3889,14 @@ const getCurrentUser = (req, res) => {
       return res.status(500).json({ message: "Failed to load your account" });
     }
 
-    if (rows.length === 0) {
-      return res.status(401).json({
-        message: "Your account no longer exists. Please log in again.",
-        code: "UNAUTHENTICATED",
-      });
-    }
+    const user = rows[0] || null;
+    const problem = rules.describeSessionAccountProblem(user);
 
-    const user = rows[0];
-
-    // A deactivated account can still be holding a signed token that has not
-    // expired yet. The client calls this on load, so answering 401 here is what
-    // actually ends the session rather than waiting up to eight hours for the
-    // token to lapse.
-    if (user.is_active === false) {
-      return res.status(401).json({
-        message: "This account has been deactivated. Please contact the scholarship office.",
-        code: "UNAUTHENTICATED",
+    if (problem) {
+      invalidateSessionAccountCache(req.user.id);
+      return res.status(problem.status).json({
+        message: problem.message,
+        code: problem.code,
       });
     }
 
@@ -4676,6 +4742,7 @@ const updateUser = async (req, res) => {
     values.push(targetId);
 
     await runQuery(`UPDATE users SET ${assignments.join(", ")} WHERE id = ?`, values);
+    invalidateSessionAccountCache(targetId);
 
     const describeChange = () => {
       const parts = [];
@@ -4755,6 +4822,7 @@ const deleteUser = async (req, res) => {
 
     await runQuery("UPDATE applications SET user_id = NULL WHERE user_id = ?", [targetId]);
     await runQuery("DELETE FROM users WHERE id = ?", [targetId]);
+    invalidateSessionAccountCache(targetId);
 
     if (target.avatar_path) {
       storage.removeObject(target.avatar_path);
@@ -4838,6 +4906,9 @@ const bulkDeleteUsers = async (req, res) => {
       deleteIds
     );
     await runQuery(`DELETE FROM users WHERE id IN (${deletePlaceholders})`, deleteIds);
+    for (const deletedId of deleteIds) {
+      invalidateSessionAccountCache(deletedId);
+    }
 
     for (const target of targets) {
       if (target.avatar_path) {

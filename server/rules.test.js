@@ -474,3 +474,17 @@ test("an account counts as verified when verification is disabled or stamped", (
     true
   );
 });
+
+test("describeSessionAccountProblem flags deleted and deactivated accounts with distinct codes", () => {
+  const deleted = rules.describeSessionAccountProblem(null);
+  assert.equal(deleted.status, 401);
+  assert.equal(deleted.code, "ACCOUNT_DELETED");
+  assert.match(deleted.message, /deleted/i);
+
+  const deactivated = rules.describeSessionAccountProblem({ id: 9, is_active: false });
+  assert.equal(deactivated.status, 401);
+  assert.equal(deactivated.code, "ACCOUNT_DEACTIVATED");
+  assert.match(deactivated.message, /deactivated/i);
+
+  assert.equal(rules.describeSessionAccountProblem({ id: 9, is_active: true }), null);
+});

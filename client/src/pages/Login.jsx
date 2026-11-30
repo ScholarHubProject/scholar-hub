@@ -1,6 +1,7 @@
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
-import api, { saveSession } from "../api";
+import api, { getRevokedAccountNotice, saveSession } from "../api";
+import { showConfirm } from "../dialogStore";
 import { getSavedSettings } from "../settings";
 import {
   AuthField,
@@ -40,21 +41,43 @@ const VIEWS = { picker: "picker", password: "password", form: "form" };
 const forgotPasswordLink = (email) =>
   email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : "/forgot-password";
 
+const buildRevokedNoticeText = (reason, accountInfo) => {
+  const label = accountInfo?.email || accountInfo?.name || "";
+  const who = label ? ` (${label})` : "";
+
+  if (reason === "deleted") {
+    return `Your account${who} has been deleted by an administrator and can no longer be accessed. Please sign up below to create a new student account.`;
+  }
+
+  return `Your account${who} has been deactivated by an administrator. Contact the scholarship office, or sign up below to create a new student account.`;
+};
+
 const Login = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
+  const revokedPromptShownRef = useRef(false);
+
+  const initialRevoked = getRevokedAccountNotice();
+  const reasonParam = searchParams.get("reason");
+  const activeRevokedReason =
+    reasonParam === "deleted" || reasonParam === "deactivated"
+      ? reasonParam
+      : initialRevoked?.reason || null;
 
   const [savedAccounts, setSavedAccounts] = useState(getSavedAccounts);
   // A session that expired belonged to whoever signed in last, which is
   // the first tile — so that account is opened at its password prompt
   // rather than making the user pick themselves out of their own list.
+  // Deleted or deactivated accounts skip the tile prompt and open the full
+  // Login / Sign Up form directly.
   const [activeAccount, setActiveAccount] = useState(() =>
-    searchParams.get("expired") ? getSavedAccounts()[0] || null : null
+    !activeRevokedReason && searchParams.get("expired") ? getSavedAccounts()[0] || null : null
   );
   const [view, setView] = useState(() => {
+    if (activeRevokedReason) return VIEWS.form;
     const accounts = getSavedAccounts();
     if (accounts.length === 0) return VIEWS.form;
     return searchParams.get("expired") ? VIEWS.password : VIEWS.picker;
@@ -65,22 +88,64 @@ const Login = () => {
   // switch is put right by handleRoleMismatch below rather than being
   // left to guess.
   const [userType, setUserType] = useState(
-    () => (searchParams.get("expired") ? getSavedAccounts()[0]?.role : null) || "Student"
+    () =>
+      (!activeRevokedReason && searchParams.get("expired") ? getSavedAccounts()[0]?.role : null) ||
+      "Student"
   );
   const [email, setEmail] = useState(
-    () => (searchParams.get("expired") ? getSavedAccounts()[0]?.email : "") || ""
+    () =>
+      (!activeRevokedReason && searchParams.get("expired") ? getSavedAccounts()[0]?.email : "") ||
+      ""
   );
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   // ?expired=1 is set by the axios interceptor when a request comes back
-  // 401, so the user is told why they were bounced back here. It is an
-  // explanation, not a failure, and is toned accordingly.
-  const [notice, setNotice] = useState(
-    searchParams.get("expired")
+  // 401, so the user is told why they were bounced back here. Deleted and
+  // deactivated accounts persist across refreshes until a new sign-in or sign-up.
+  const [notice, setNotice] = useState(() => {
+    if (activeRevokedReason) {
+      return {
+        tone: "error",
+        text: buildRevokedNoticeText(activeRevokedReason, initialRevoked),
+      };
+    }
+
+    return searchParams.get("expired")
       ? { tone: "info", text: "Your session has expired. Please sign in again." }
-      : null
-  );
+      : null;
+  });
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!activeRevokedReason || revokedPromptShownRef.current) return;
+    revokedPromptShownRef.current = true;
+
+    const stored = getRevokedAccountNotice();
+    const accountText = stored?.email || stored?.name || "";
+
+    showConfirm({
+      eyebrow: activeRevokedReason === "deleted" ? "Account deleted" : "Account deactivated",
+      title:
+        activeRevokedReason === "deleted"
+          ? "Your account has been deleted"
+          : "Your account has been deactivated",
+      message:
+        activeRevokedReason === "deleted"
+          ? `Your account${accountText ? ` (${accountText})` : ""} was removed by an administrator and can no longer be accessed. Please sign up to create a new student account.`
+          : `Your account${accountText ? ` (${accountText})` : ""} was deactivated by an administrator and cannot sign in right now.`,
+      detail:
+        activeRevokedReason === "deleted"
+          ? "Choose Sign up now to register a new account, or stay here to sign in with a different email."
+          : "Contact the scholarship office if this was a mistake, or sign up with another email address.",
+      confirmLabel: "Sign up now",
+      cancelLabel: "Back to Sign in",
+      tone: activeRevokedReason === "deleted" ? "danger" : "warning",
+    }).then((wantsRegister) => {
+      if (wantsRegister) {
+        navigate("/register");
+      }
+    });
+  }, [activeRevokedReason, navigate]);
 
   // Signing in or removing an account in another tab should not leave
   // this tab's tiles showing a list that no longer exists.

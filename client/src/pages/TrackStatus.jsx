@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api, { getApplicationFileUrl, getStoredUser } from "../api";
+import { showAlert, showConfirm, showPrompt } from "../dialogStore";
 import { SYNC_CHANNELS, broadcastChange, useLiveSync } from "../liveSync";
 import { useSettings } from "../useSettings";
 import { HeroBanner } from "../components/ui";
@@ -60,7 +61,12 @@ const openApplicationFile = async (application, fileIndex) => {
     window.open(url, "_blank", "noopener,noreferrer");
   } catch (error) {
     console.log("File open error:", error);
-    alert("Unable to open that file right now. Please try again.");
+    showAlert({
+      eyebrow: "Document access",
+      title: "Unable to open file",
+      message: "Unable to open that file right now. Please try again.",
+      tone: "danger",
+    });
   }
 };
 
@@ -285,18 +291,22 @@ const TrackStatus = () => {
   };
 
   const handleWithdraw = async (application) => {
-    if (
-      !window.confirm(
-        `Withdraw your application for ${application.scholarship_title}? It leaves the review queue immediately. You can apply again while the scholarship is still open.`
-      )
-    ) {
+    const promptResult = await showPrompt({
+      eyebrow: "Withdraw application",
+      title: `Withdraw ${application.scholarship_title}?`,
+      message:
+        "It leaves the review queue immediately. You can apply again while the scholarship is still open.",
+      inputLabel: "Reason for withdrawing (optional)",
+      placeholder: "Shown to the scholarship office",
+      confirmLabel: "Withdraw application",
+      tone: "warning",
+    });
+
+    if (!promptResult) {
       return;
     }
 
-    const reason = window.prompt(
-      "Why are you withdrawing? (optional — this is shown to the scholarship office)",
-      ""
-    );
+    const reason = promptResult.value;
 
     setWithdrawing(true);
     setActionNotice(null);
@@ -364,7 +374,15 @@ const TrackStatus = () => {
   // application form. The server indexes the whole file list, so the form's
   // slot is added back here.
   const handleRemoveDocument = async (application, file, fileIndex) => {
-    if (!window.confirm(`Remove "${file.name}" from this application?`)) return;
+    const confirmed = await showConfirm({
+      eyebrow: "Application attachment",
+      title: "Remove document?",
+      message: `Remove "${file.name}" from this application?`,
+      confirmLabel: "Remove file",
+      tone: "danger",
+    });
+
+    if (!confirmed) return;
 
     setRemovingPath(file.path || file.name);
     setActionNotice(null);

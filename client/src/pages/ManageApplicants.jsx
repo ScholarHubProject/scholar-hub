@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import AcademicRecordDialog from "../components/AcademicRecordDialog";
 import ApplicationProgress from "../components/ApplicationProgress";
 import api, { getApplicationArchiveUrl } from "../api";
+import { showAlert } from "../dialogStore";
 import { SYNC_CHANNELS, broadcastChange, useLiveSync } from "../liveSync";
 import { useSettings } from "../useSettings";
 import {
@@ -127,7 +128,12 @@ const downloadRequirementsFolder = async (application) => {
     window.location.assign(url);
   } catch (error) {
     console.log("Folder download error:", error);
-    alert("Unable to download that folder right now. Please try again.");
+    showAlert({
+      eyebrow: "Requirements archive",
+      title: "Unable to download folder",
+      message: "Unable to download that folder right now. Please try again.",
+      tone: "danger",
+    });
   }
 };
 

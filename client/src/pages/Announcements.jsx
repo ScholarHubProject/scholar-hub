@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api";
+import { showConfirm } from "../dialogStore";
 import { HeroBanner } from "../components/ui";
 import { SYNC_CHANNELS, broadcastChange, useLiveSync } from "../liveSync";
 import { useSettings } from "../useSettings";
@@ -255,11 +256,15 @@ const Announcements = () => {
   // needs later, and a wrong one sitting on every student's screen is a live
   // problem that editing it to say something else does not solve.
   const handleDelete = async (announcement) => {
-    if (
-      !window.confirm(
-        `Delete "${announcement.title}"? Students will stop seeing it immediately. This cannot be undone.`
-      )
-    ) {
+    const confirmed = await showConfirm({
+      eyebrow: "Campus announcement",
+      title: "Delete announcement?",
+      message: `Delete "${announcement.title}"? Students will stop seeing it immediately. This cannot be undone.`,
+      confirmLabel: "Delete announcement",
+      tone: "danger",
+    });
+
+    if (!confirmed) {
       return;
     }
 
