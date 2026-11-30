@@ -7,6 +7,8 @@ html {
 }
 
 :root {
+  color-scheme: light;
+  accent-color: var(--sh-primary);
   /* Plus Jakarta Sans carries the headings and the big display figures;
      Inter carries everything under 15px, where its taller x-height is
      what keeps a 11.5px uppercase label legible. Both fall back to the
@@ -80,7 +82,10 @@ html {
   --sh-page-alt: color-mix(in srgb, var(--sh-accent-tint) 16%, #ffffff);
   --sh-surface: var(--sh-glass-bg);
   --sh-surface-solid: #ffffff;
-  --sh-field: rgba(255, 255, 255, 0.55);
+  --sh-field: rgba(255, 255, 255, 0.84);
+  --sh-input-focus-bg: #ffffff;
+  --sh-input-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  --sh-autofill-bg: color-mix(in srgb, var(--sh-primary) 6%, #f8f7f5);
   --sh-text: #1c1c1e;
   --sh-muted: #6b6f78;
   --sh-success: #16a34a;
@@ -111,7 +116,7 @@ html {
   );
   --sh-auth-card-bg: rgba(255, 255, 255, 0.66);
   --sh-auth-card-border: rgba(255, 255, 255, 0.8);
-  --sh-auth-field-bg: rgba(255, 255, 255, 0.6);
+  --sh-auth-field-bg: rgba(255, 255, 255, 0.84);
   --sh-home-hero-overlay: linear-gradient(
     90deg,
     color-mix(in srgb, var(--sh-page) 94%, transparent) 0%,
@@ -179,6 +184,7 @@ html {
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   /* On a near-black page a 6%-black shadow is simply not there. Depth in
      dark mode comes from the glass being lighter than the page, a
      brighter top highlight, and a denser drop shadow. */
@@ -207,12 +213,15 @@ html {
   --sh-primary-deep: #ea580c;
 
   --sh-primary-soft: rgba(var(--sh-primary-rgb), 0.16);
-  --sh-border: rgba(255, 255, 255, 0.11);
+  --sh-border: rgba(255, 255, 255, 0.15);
   --sh-page: color-mix(in srgb, var(--sh-accent-tint) 4%, #0c0d12);
   --sh-page-alt: color-mix(in srgb, var(--sh-accent-tint) 10%, #16181f);
   --sh-surface: var(--sh-glass-bg);
   --sh-surface-solid: #1c1f29;
-  --sh-field: rgba(255, 255, 255, 0.06);
+  --sh-field: rgba(18, 21, 30, 0.72);
+  --sh-input-focus-bg: rgba(22, 26, 37, 0.92);
+  --sh-input-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.34);
+  --sh-autofill-bg: color-mix(in srgb, var(--sh-primary) 9%, #1a1e2b);
   --sh-text: #f5f5f7;
   --sh-muted: #a1a1aa;
   --sh-success: #4ade80;
@@ -237,7 +246,7 @@ html {
   );
   --sh-auth-card-bg: rgba(30, 33, 44, 0.66);
   --sh-auth-card-border: rgba(255, 255, 255, 0.14);
-  --sh-auth-field-bg: rgba(255, 255, 255, 0.06);
+  --sh-auth-field-bg: rgba(18, 21, 30, 0.76);
   --sh-home-hero-overlay: linear-gradient(
     90deg,
     rgba(12, 13, 18, 0.94) 0%,
@@ -449,10 +458,16 @@ textarea {
     background-color 180ms ease;
 }
 
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
-select,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not(.sh-auth-field input):not(.sh-search-field input),
+select:not(.sh-auth-field select),
 textarea {
-  border-radius: 14px;
+  border-radius: 12px;
+  caret-color: var(--sh-primary);
+}
+
+.sh-auth-field input,
+.sh-search-field input {
+  border-radius: 0;
   caret-color: var(--sh-primary);
 }
 
@@ -489,40 +504,56 @@ select:not([multiple]):not([size]) {
 }
 
 @media (hover: hover) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([disabled]):hover,
-  select:not([disabled]):hover,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([disabled]):not(.sh-auth-field input):not(.sh-search-field input):hover,
+  select:not([disabled]):not(.sh-auth-field select):hover,
   textarea:not([disabled]):hover {
     border-color: rgba(var(--sh-primary-rgb), 0.45) !important;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.4),
-      0 2px 8px rgba(var(--sh-primary-rgb), 0.08) !important;
+  }
+
+  .sh-auth-field:not(:focus-within):not(.is-invalid):hover,
+  .sh-search-field:not(:focus-within):hover {
+    border-color: rgba(var(--sh-primary-rgb), 0.45) !important;
   }
 }
 
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus-visible,
-select:focus,
-select:focus-visible,
+/* Standalone controls only: composite shells (.sh-auth-field and .sh-search-field)
+   own the border, background and focus ring on the outer wrapper so the inner
+   <input> never draws a second box next to its icon. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(.sh-auth-field input):not(.sh-search-field input):focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(.sh-auth-field input):not(.sh-search-field input):focus-visible,
+select:not(.sh-auth-field select):focus,
+select:not(.sh-auth-field select):focus-visible,
 textarea:focus,
 textarea:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--sh-primary) !important;
-  background-color: rgba(255, 255, 255, 0.88) !important;
-  box-shadow:
-    0 0 0 4px rgba(var(--sh-primary-rgb), 0.16),
-    0 4px 14px rgba(var(--sh-primary-rgb), 0.12) !important;
+  background-color: var(--sh-input-focus-bg) !important;
+  box-shadow: 0 0 0 3px rgba(var(--sh-primary-rgb), 0.18) !important;
 }
 
-:root[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
-:root[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus-visible,
-:root[data-theme="dark"] select:focus,
-:root[data-theme="dark"] select:focus-visible,
-:root[data-theme="dark"] textarea:focus,
-:root[data-theme="dark"] textarea:focus-visible {
-  background-color: rgba(255, 255, 255, 0.1) !important;
+/* Standalone autofill: opaque theme-matched fill plus a subtle inset ring
+   indicator so Chrome's bright grey/blue UA box never clashes with dark mode. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(.sh-auth-field input):not(.sh-search-field input):is(:autofill, :-webkit-autofill),
+select:not(.sh-auth-field select):is(:autofill, :-webkit-autofill),
+textarea:is(:autofill, :-webkit-autofill) {
+  -webkit-text-fill-color: var(--sh-text);
+  caret-color: var(--sh-primary);
+  border-color: rgba(var(--sh-primary-rgb), 0.45) !important;
   box-shadow:
-    0 0 0 4px rgba(var(--sh-primary-rgb), 0.26),
-    0 4px 16px rgba(0, 0, 0, 0.28) !important;
+    inset 0 0 0 1.5px rgba(var(--sh-primary-rgb), 0.28),
+    inset 0 0 0 100vmax var(--sh-autofill-bg) !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(.sh-auth-field input):not(.sh-search-field input):is(:autofill, :-webkit-autofill):is(:focus, :focus-visible),
+select:not(.sh-auth-field select):is(:autofill, :-webkit-autofill):is(:focus, :focus-visible),
+textarea:is(:autofill, :-webkit-autofill):is(:focus, :focus-visible) {
+  outline: 2px solid var(--sh-primary);
+  outline-offset: 1px;
+  border-color: var(--sh-primary) !important;
+  box-shadow:
+    0 0 0 3px rgba(var(--sh-primary-rgb), 0.2),
+    inset 0 0 0 100vmax var(--sh-autofill-bg) !important;
 }
 
 input:disabled,
@@ -556,18 +587,22 @@ a {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  button:not(:disabled):hover,
+  button:not(:disabled):not(.sh-auth-field button):hover,
   a:has(> button:not(:disabled)):hover button {
     transform: translateY(-2px) scale(1.025);
     filter: brightness(1.04);
     box-shadow: 0 12px 26px rgba(var(--sh-primary-rgb), 0.22);
   }
 
-  button:not(:disabled):active,
+  button:not(:disabled):not(.sh-auth-field button):active,
   a:has(> button:not(:disabled)):active button {
     transform: translateY(0) scale(0.98);
     filter: brightness(0.98);
     box-shadow: 0 6px 14px rgba(var(--sh-primary-rgb), 0.16);
+  }
+
+  .sh-auth-field button:not(:disabled):hover {
+    color: var(--sh-text) !important;
   }
 
   button:disabled {
@@ -596,16 +631,20 @@ a {
    :focus-within cannot be written as an inline style, which is why this
    one control is styled here rather than beside its siblings in JS. */
 .sh-search-field:focus-within {
-  border-color: var(--sh-primary);
-  box-shadow: var(--sh-ring);
+  border-color: var(--sh-primary) !important;
+  background: var(--sh-input-focus-bg) !important;
+  box-shadow: 0 0 0 3px rgba(var(--sh-primary-rgb), 0.18) !important;
 }
 
-/* The inner input is borderless and transparent, so the global input
-   ring would draw a second, smaller rounded rect floating inside the
-   pill. The pill's own ring above replaces it. */
+/* The inner input is borderless and transparent, so it never draws a second
+   inner box inside the search pill. */
+.sh-search-field input,
+.sh-search-field input:focus,
 .sh-search-field input:focus-visible {
-  border-color: transparent;
-  box-shadow: none;
+  outline: 2px solid transparent;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 /* WebKit's clear button is worth keeping - it is the fastest way out of
@@ -1111,41 +1150,63 @@ a {
    pseudo-class cannot be written as an inline style, which is why
    these few rules live here rather than beside their siblings in JS. */
 .sh-auth-field {
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
 }
 
 .sh-auth-field:focus-within {
-  border-color: var(--sh-primary);
-  box-shadow: var(--sh-ring);
+  border-color: var(--sh-primary) !important;
+  background: var(--sh-input-focus-bg) !important;
+  box-shadow: 0 0 0 3px rgba(var(--sh-primary-rgb), 0.2) !important;
 }
 
-/* The inner control is borderless and transparent, so the global input
-   ring would draw a second rounded rect floating inside the shell. */
+/* The inner control is borderless and transparent, so it never draws a second
+   rounded box between the leading icon and the text. */
+.sh-auth-field input,
+.sh-auth-field input:focus,
 .sh-auth-field input:focus-visible,
+.sh-auth-field select,
+.sh-auth-field select:focus,
 .sh-auth-field select:focus-visible {
-  border-color: transparent;
-  box-shadow: none;
+  outline: 2px solid transparent;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 .sh-auth-field.is-invalid {
-  border-color: var(--sh-danger);
+  border-color: var(--sh-danger) !important;
 }
 
 .sh-auth-field.is-invalid:focus-within {
-  border-color: var(--sh-danger);
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2);
+  border-color: var(--sh-danger) !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.22) !important;
 }
 
-/* Autofill paints its own opaque background over the glass card. Keeping
-   the shell's colour means a filled-by-the-browser field still matches
-   the empty one beside it. */
-.sh-auth-field input:-webkit-autofill,
-.sh-auth-field input:-webkit-autofill:hover,
-.sh-auth-field input:-webkit-autofill:focus {
+/* Autofill paints an opaque UA background on the inner <input>. Tinting both
+   the outer shell and the inner input with the same opaque --sh-autofill-bg
+   keeps the icon and text on one unified surface with a subtle inset ring. */
+.sh-auth-field:has(input:is(:autofill, :-webkit-autofill)) {
+  background: var(--sh-autofill-bg) !important;
+  border-color: rgba(var(--sh-primary-rgb), 0.42) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(var(--sh-primary-rgb), 0.24);
+}
+
+.sh-auth-field:has(input:is(:autofill, :-webkit-autofill)):focus-within {
+  border-color: var(--sh-primary) !important;
+  box-shadow:
+    0 0 0 3px rgba(var(--sh-primary-rgb), 0.22),
+    inset 0 0 0 1.5px rgba(var(--sh-primary-rgb), 0.28) !important;
+}
+
+.sh-auth-field input:is(:autofill, :-webkit-autofill),
+.sh-auth-field input:is(:autofill, :-webkit-autofill):hover,
+.sh-auth-field input:is(:autofill, :-webkit-autofill):focus {
   -webkit-text-fill-color: var(--sh-text);
-  -webkit-box-shadow: 0 0 0 1000px var(--sh-field) inset;
-  caret-color: var(--sh-text);
-  transition: background-color 100000s ease-in-out 0s;
+  box-shadow: inset 0 0 0 100vmax var(--sh-autofill-bg) !important;
+  caret-color: var(--sh-primary);
 }
 
 @keyframes shSpin {

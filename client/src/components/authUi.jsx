@@ -443,13 +443,14 @@ const optionalTagStyle = {
 const fieldShellStyle = {
   display: "flex",
   alignItems: "center",
-  gap: "8px",
+  gap: "10px",
   height: "48px",
-  padding: "0 10px 0 12px",
-  borderRadius: "var(--sh-radius-sm)",
+  padding: "0 12px 0 14px",
+  borderRadius: "12px",
   border: `1px solid ${colors.border}`,
   background: "var(--sh-auth-field-bg)",
-  boxShadow: "inset 0 1px 2px rgba(0, 0, 0, 0.04)",
+  boxShadow: "var(--sh-input-shadow)",
+  overflow: "hidden",
 };
 
 const authThemeToggleStyle = {

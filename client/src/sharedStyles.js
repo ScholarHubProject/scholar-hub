@@ -171,17 +171,13 @@ export const inputStyle = {
   width: "100%",
   minHeight: "44px",
   padding: "11px 15px",
-  borderRadius: "14px",
+  borderRadius: "12px",
   border: `1px solid ${colors.border}`,
   backgroundColor: colors.field,
   color: colors.text,
   fontSize: "14.5px",
   lineHeight: 1.45,
-  backdropFilter: "blur(10px)",
-  WebkitBackdropFilter: "blur(10px)",
-  boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(15, 23, 42, 0.05)",
-  // Hover and focus rings live in index.css so they respond smoothly to
-  // pointer and keyboard interaction in both light and dark themes.
+  boxShadow: "var(--sh-input-shadow)",
 };
 
 // Buttons are capsules, the iOS shape. Primary, secondary and danger share one
